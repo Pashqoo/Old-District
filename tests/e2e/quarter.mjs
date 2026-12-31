@@ -39,6 +39,9 @@ async function tab(width, height, touch = false) {
       }
     }
   }, touch)
+  await page.addInitScript(() => {
+    Date.now = () => Date.parse('2026-03-01T09:00:00Z')
+  })
   await page.goto(url)
   await page.locator('#online.live').waitFor()
   return page
@@ -77,7 +80,25 @@ try {
   })
   console.log('Chrome 1280x760, initial view', timing)
   await pc.screenshot({ path: 'test-results/courtyard.png' })
+  await pc.getByRole('button', { name: 'Настройки', exact: true }).click()
+  assert.equal(await pc.locator('#local-time').textContent(), '12:00')
+  await pc.locator('#shift').fill('720')
+  await pc.keyboard.press('e')
+  assert.equal(await pc.evaluate(() => window.probe.actions), 0)
+  assert.equal(await pc.locator('#local-time').textContent(), '00:00')
+  for (const id of ['cloudy', 'rain', 'snow', 'sunny']) {
+    await pc.locator('#' + id).click()
+    assert.equal(await pc.locator('.forecast [aria-pressed=true]').getAttribute('id'), id)
+  }
+  await pc.keyboard.press('Escape')
+  await pc.screenshot({ path: 'test-results/midnight.png' })
   const phone = await tab(844, 390, true)
+  await phone.locator('#options').tap()
+  assert.equal(await phone.locator('#local-time').textContent(), '12:00')
+  await phone.locator('#snow').tap()
+  await phone.locator('#shift').fill('-180')
+  await phone.screenshot({ path: 'test-results/weather-phone.png' })
+  await phone.locator('#close-settings').tap()
   await pc.getByText('В сети · 2').waitFor()
   const cdp = await phone.context().newCDPSession(phone)
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
@@ -134,6 +155,12 @@ try {
   await phone.getByText('Выйти').waitFor()
   assert.equal(await phone.evaluate(() => sessionStorage.getItem('district')), token)
   assert.equal(await pc.getByText('В сети · 2').isVisible(), true)
+  await phone.locator('#options').tap()
+  assert.equal(await phone.locator('#snow').getAttribute('aria-pressed'), 'true')
+  assert.equal(await phone.locator('#local-time').textContent(), '09:00')
+  await phone.locator('#realtime').tap()
+  assert.equal(await phone.locator('#local-time').textContent(), '12:00')
+  await phone.locator('#close-settings').tap()
   assert.deepEqual(failures, [])
   console.log('Two clients joined, touch input, drive, unsafe exit denied, stop, exit, session restored')
 } finally {

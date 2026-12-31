@@ -142,3 +142,38 @@ export function facade(columns: number, seed: number) {
     c.putImageData(p, 0, 0)
   })
 }
+
+export function litWindows(face: HTMLCanvasElement, seed: number) {
+  const rand = random(seed * 71)
+  return paint(face.width / 2, face.height / 2, (c) => {
+    c.scale(0.5, 0.5)
+    c.fillStyle = '#000'
+    c.fillRect(0, 0, face.width, face.height)
+    for (let x = 0; x < face.width; x += 128)
+      for (let y = 0; y < face.height; y += 128) {
+        if (rand() > 0.27) continue
+        const shade = c.createLinearGradient(0, y + 29, 0, y + 84)
+        shade.addColorStop(0, rand() > 0.25 ? '#ffcd83' : '#ccdeef')
+        shade.addColorStop(1, '#6a4328')
+        for (let k = 0; k < 3; k++) {
+          c.fillStyle = shade
+          c.fillRect(x + 35 + k * 21, y + 29, 18, 55)
+        }
+        c.fillStyle = '#392e29'
+        c.fillRect(x + 77, y + 47, 18, 2)
+      }
+  })
+}
+
+export function frost(base: HTMLCanvasElement, road: boolean) {
+  const rand = random(992)
+  return paint(base.width, base.height, (c) => {
+    c.drawImage(base, 0, 0)
+    c.fillStyle = road ? '#e4edf558' : '#e4edf5c9'
+    c.fillRect(0, 0, base.width, base.height)
+    for (let i = 0; i < 18000; i++) {
+      c.fillStyle = rand() < 0.5 ? '#ffffff49' : '#7b84921c'
+      c.fillRect(rand() * base.width, rand() * base.height, 2, 2)
+    }
+  })
+}

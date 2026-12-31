@@ -29,6 +29,23 @@
       </div>
       <div class="tools">
         <span id="online">Подключение</span>
+        <button id="options" aria-label="Настройки" title="Настройки" aria-haspopup="dialog">
+          <svg
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M10 2h4l.6 2.5 2 .9 2.3-1.3 2.9 3-1.3 2.3.8 2 2.2.6v3.8l-2.5.6-.8 2 1.2 2.1-2.8 2.9-2.3-1.3-2 .9-.6 2.5h-4L9 23l-2-.9-2.3 1.3-2.8-2.9 1.2-2.1-.8-2-2.5-.6V12l2.5-.6.8-2-1.3-2.3 2.9-3L7 5.4l2-.9Z"
+              transform="translate(1.7 0) scale(.88)"
+            />
+            <circle cx="12" cy="12" r="3.6" />
+          </svg>
+        </button>
         <button id="help" aria-label="Управление" title="Управление">?</button>
         <button id="expand" aria-label="На весь экран" title="На весь экран">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
@@ -46,7 +63,62 @@
     <div id="pedals" class="touch" hidden>
       <button id="brake">Тормоз</button><button id="gas">Газ</button>
     </div>
-    <dialog>
+    <dialog id="settings" aria-labelledby="setting-title">
+      <div class="setting-row">
+        <h1 id="setting-title">Настройки</h1>
+        <button id="close-settings" aria-label="Закрыть настройки">
+          <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2">
+            <path d="m6 6 12 12M6 18 18 6" />
+          </svg>
+        </button>
+      </div>
+      <div class="setting-row">
+        <div class="clock"><time id="local-time"></time><span>GMT+3</span></div>
+        <button id="realtime">Сейчас</button>
+      </div>
+      <input
+        id="shift"
+        aria-label="Сдвиг времени"
+        type="range"
+        min="-720"
+        max="720"
+        step="30"
+        value="0"
+      />
+      <div class="setting-row scale">
+        <span>−12 ч</span><output id="offset" for="shift"></output><span>+12 ч</span>
+      </div>
+      <h2>Погода</h2>
+      <div class="forecast" role="group" aria-label="Погода">
+        <button id="sunny">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4.5" />
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></svg
+          >Солнечно
+        </button>
+        <button id="cloudy">
+          <svg viewBox="0 0 24 24">
+            <path d="M6 19a4.5 4.5 0 0 1-.2-9A6.5 6.5 0 0 1 18.6 11a4 4 0 0 1-.6 8Z" /></svg
+          >Облачно
+        </button>
+        <button id="rain">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M5 14a4 4 0 0 1 .8-7.8A6 6 0 0 1 17.4 8a3.5 3.5 0 0 1 1.6 6M9 14l-2 5m7-5-3 8m7-5-1 3"
+            /></svg
+          >Дождь
+        </button>
+        <button id="snow">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-.5L7 6m10 12-1-3.5 4-.5M4 14l4 .5L7 18M17 6l-1 3.5 4 .5"
+            /></svg
+          >Снег
+        </button>
+      </div>
+      <p>Время и погоду видите только вы.</p>
+    </dialog>
+    <dialog id="instructions">
       <h1>Управление</h1>
       <p>
         Идите к машине. Когда появится подсказка, нажмите E или коснитесь её, чтобы сесть. Для выхода

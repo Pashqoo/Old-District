@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Mesh } from './geometry.ts'
 import { spec, steeringAngle, type Car } from '../../packages/sim/index.ts'
 import type { Model } from '../../world/quarter.ts'
+import { headlights } from './lighting.ts'
 import { paint } from './materials.ts'
 import vaz from '../../assets/vaz.glb?url'
 import zaz from '../../assets/zaz.glb?url'
@@ -42,8 +43,10 @@ export async function automobile(id: Model, reflection: THREE.CubeTexture) {
   })
   model.add(contactShadow(id))
   const wheels = model.children.filter((node) => node.name.startsWith('Wheel'))
+  const lights = headlights(id, model)
   let placed = false
-  function move(car: Car) {
+  function move(car: Car, night: number) {
+    lights(car, night)
     const dx = car.x - model.position.x,
       dz = car.z - model.position.z
     const travel = placed && Math.hypot(dx, dz) < 2 ? -dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw) : 0

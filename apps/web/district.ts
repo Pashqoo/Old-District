@@ -10,8 +10,10 @@ import {
   trees,
 } from '../../world/quarter.ts'
 import { Mesh, type V } from './geometry.ts'
-import { facade, paint, random, sign, surface } from './materials.ts'
+import { facade, litWindows, paint, random, sign, surface } from './materials.ts'
 export function district() {
+  const fixtures: V[] = []
+  const windows = new Map<HTMLCanvasElement, HTMLCanvasElement>()
   const mesh = new Mesh(),
     rand = random(84)
   const ground = mesh.ground.bind(mesh),
@@ -46,6 +48,8 @@ export function district() {
       d = b.d
     const front = facade(Math.max(3, Math.round(w / 3.2)), index + 2)
     const side = facade(Math.max(3, Math.round(d / 3.2)), index + 45)
+    windows.set(front, litWindows(front, index + 2))
+    windows.set(side, litWindows(side, index + 45))
     const h = 15
     box(b.x, h / 2, b.z, w, h, d, '#afa496')
     box(b.x, h + 0.13, b.z, w + 0.65, 0.32, d + 0.65, '#605e58')
@@ -100,7 +104,10 @@ export function district() {
           )
         }
         detail(a - 0.65, 2.1, 0.18, 0.44, 0.28, 0.03, '#315470')
-        detail(a, 2.51, 0.49, 0.5, 0.06, 0.22, '#fff2cd')
+        detail(a, 2.43, 0.49, 0.5, 0.1, 0.22, '#fff2cd')
+        fixtures.push(
+          wide ? [b.x + a, 2.38, b.z + t * (d / 2 + 0.49)] : [b.x + t * (w / 2 + 0.49), 2.38, b.z + a],
+        )
         for (let j = 1; j <= 4; j++) {
           const y = 0.78 + j * 2.85
           detail(a + 1.5, y, 0.47, 3.2, 0.145, 1.05, '#666764')
@@ -151,6 +158,7 @@ export function district() {
   for (const { x, z } of lamps) {
     const dx = Math.abs(x) === 20 ? Math.sign(x) : 0,
       dz = Math.abs(z) === 20 ? Math.sign(z) : 0
+    fixtures.push([x + dx * 1.6, 6.83, z + dz * 1.6])
     rod([x, 0, z], [x, 6.6, z], 0.125, steel, 8, 0.069)
     rod([x, 6.5, z], [x + dx * 1.6, 7.05, z + dz * 1.6], 0.065, steel)
     box(
@@ -242,5 +250,5 @@ export function district() {
       )
     }
   }
-  return mesh
+  return { mesh, fixtures, windows, asphalt, grass, paving }
 }

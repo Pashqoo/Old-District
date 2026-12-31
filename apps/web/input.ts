@@ -20,7 +20,7 @@ export class Controls {
     byId('stick').querySelector('i')!.style.transform = ''
   }
   sample(): Input {
-    if (document.hidden || document.querySelector('dialog')!.open) return { ...idle, yaw: this.yaw }
+    if (document.hidden || document.querySelector('dialog[open]')) return { ...idle, yaw: this.yaw }
     const down = (a: string, b: string) => Number(this.keys.has(a) || this.keys.has(b))
     const forward = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')
     const side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
@@ -31,14 +31,31 @@ export class Controls {
     }
   }
   constructor(action: () => void) {
-    const help = document.querySelector('dialog')!
+    const help = byId('instructions') as HTMLDialogElement
+    const settings = byId('settings') as HTMLDialogElement
+    byId('options').onclick = () => {
+      this.reset()
+      settings.showModal()
+    }
+    byId('close-settings').onclick = () => settings.close()
+    settings.onclick = (event) => {
+      if (event.target !== settings) return
+      const rect = settings.getBoundingClientRect()
+      if (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      )
+        settings.close()
+    }
     const mobile = () => document.body.classList.add('mobile')
     if (matchMedia('(pointer:coarse)').matches) mobile()
     globalThis.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') mobile()
     })
     globalThis.addEventListener('keydown', (e) => {
-      if (help.open || e.metaKey || e.ctrlKey || e.altKey) return
+      if (settings.open || help.open || e.metaKey || e.ctrlKey || e.altKey) return
       if (!e.repeat && e.code === 'KeyE') action()
       this.keys.add(e.code)
     })
