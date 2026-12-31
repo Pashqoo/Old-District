@@ -1,3 +1,5 @@
+import { shuttle } from './shuttle.ts'
+import { operate, effects } from '../../packages/sim/effects.ts'
 import { population } from './residents.ts'
 import { randomUUID } from 'node:crypto'
 import {
@@ -8,6 +10,9 @@ import {
   type Input,
   interact,
   launch,
+  ride,
+  usePlace,
+  syncRiders,
   type Player,
   spawn,
   tickHz,
@@ -33,12 +38,14 @@ type Session = {
   peer: Peer | null
   last: number
   input: Input
+  switchSeq?: number
   skySeq: number
   ack: number
   result?: Extract<Packet, { kind: 'result' }>
 }
 export class Room {
   world = createWorld()
+  private bus = shuttle(this.world)
   private updateResidents = population(this.world)
   sessions = new Map<string, Session>()
   tick = 0
@@ -70,6 +77,7 @@ export class Room {
     const old = s.peer
     s.peer = peer
     old?.close(true)
+    s.switchSeq = 0
     s.ack = 0
     s.skySeq = 0
     s.result = undefined
@@ -96,12 +104,20 @@ export class Room {
       s.input = m.input
       s.last = this.tick
     }
-    if (m.kind === 'action' || m.kind === 'launch') {
+    if (m.kind === 'switch' && m.seq > (s.switchSeq ?? 0)) {
+      s.switchSeq = m.seq
+      operate(this.world, s.player, m.button, this.weather, this.tick, m.yaw ?? s.input.yaw)
+    }
+    if (m.kind === 'action' || m.kind === 'launch' || m.kind === 'ride' || m.kind === 'use') {
       if (!s.result || m.seq > s.result.seq) {
         const outcome =
-          m.kind === 'launch'
-            ? launch(this.world, s.player, this.tick)
-            : interact(this.world, s.player, m.car, m.enter)
+          m.kind === 'use'
+            ? usePlace(this.world, s.player, m.type, m.index)
+            : m.kind === 'ride'
+              ? ride(this.world, s.player, m.car)
+              : m.kind === 'launch'
+                ? launch(this.world, s.player, this.tick)
+                : interact(this.world, s.player, m.car, m.enter)
         if (outcome === 'ok') s.input = { ...idle, yaw: s.player.yaw }
         s.result = { kind: 'result', seq: m.seq, outcome }
       }
@@ -111,7 +127,8 @@ export class Room {
   voice(sender: Session, peer: Peer, samples: Uint8Array) {
     if (sender.peer !== peer || samples.byteLength !== frameBytes) return
     for (const listener of this.sessions.values()) {
-      if (listener === sender || !listener.peer?.voice) continue
+      if (listener.player.inside !== sender.player.inside || listener === sender || !listener.peer?.voice)
+        continue
       const range = distance(sender.player, listener.player)
       if (range >= hearingRange) continue
       const frame = new Uint8Array(headerBytes + frameBytes)
@@ -164,6 +181,9 @@ export class Room {
       }
     }
     this.updateResidents()
+    this.bus(this.tick)
+    syncRiders(this.world)
+    effects(this.world, this.weather, this.tick)
     if (this.tick % (tickHz / snapshotHz) === 0) {
       const sky = this.sky()
       for (const s of this.sessions.values()) {

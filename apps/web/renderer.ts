@@ -1,12 +1,11 @@
 import * as THREE from 'three'
 import { type Mesh, type V } from './geometry.ts'
 import { frost } from './materials.ts'
-import { streetLights } from './lighting.ts'
-import { atmosphere, precipitation } from './sky.ts'
 import type { Sky } from '../../packages/protocol/sky.ts'
 import { fireworks } from './fireworks.ts'
 import { nameplates } from './players.ts'
 import type { World } from '../../packages/sim/index.ts'
+import { doors, type Interior } from '../../world/doors.ts'
 import { fleet } from '../../world/quarter.ts'
 
 // Each surface shares one draw call across all instances in this mesh.
@@ -71,17 +70,34 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
   gpu.shadowMap.enabled = true
   gpu.shadowMap.type = THREE.PCFShadowMap
   const target = new THREE.WebGLCubeRenderTarget(128)
-  const [vehicles, block, { resident }] = await Promise.all([
+  const [
+    vehicles,
+    block,
+    { resident },
+    { indoors },
+    { animals },
+    { neighbors },
+    { snowballs },
+    { streetLights },
+    { atmosphere, precipitation },
+  ] = await Promise.all([
     import('./vehicles.ts').then(({ automobile }) =>
       Promise.all(fleet.map(async ({ id }) => [id, await automobile(id, target.texture)] as const)),
     ),
     import('./district.ts').then(({ district }) => district()),
     import('./resident.ts'),
+    import('./indoors.ts'),
+    import('./animals.ts'),
+    import('./neighbors.ts'),
+    import('./snowballs.ts'),
+    import('./lighting.ts'),
+    import('./sky.ts'),
   ])
   const cars = new Map(vehicles)
   const lamps = streetLights(scene, block.fixtures)
   const windows: THREE.MeshPhongMaterial[] = []
   const ground: { surface: THREE.MeshPhongMaterial; normal: THREE.Texture; snow: THREE.Texture }[] = []
+  let screen: THREE.MeshPhongMaterial | undefined
   let street: THREE.Mesh | undefined
   let roadSurface: THREE.MeshPhongMaterial | undefined
   const probeRoad = new THREE.MeshBasicMaterial()
@@ -123,7 +139,8 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
       material.emissiveMap = texture
       material.emissive.set(0xffffff)
       material.emissiveIntensity = 0
-      windows.push(material)
+      if (surface === block.screen) screen = material
+      else windows.push(material)
     }
   })
   scene.add(sun, streets)
@@ -132,6 +149,15 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
   const movable = new THREE.Group()
   for (const car of cars.values()) movable.add(car.model)
   scene.add(movable)
+  const interior = new THREE.Scene()
+  const fill = new THREE.DirectionalLight(0xfff4da, 1.64)
+  fill.position.set(1, 5, 2)
+  interior.add(new THREE.HemisphereLight(0xfffaf0, 0xded7c7, 2.1), fill)
+  const rooms = new Map<Interior, THREE.Group>()
+  const people = new THREE.Group()
+  const birds = animals(movable)
+  const crowd = neighbors(movable)
+  const snow = snowballs(movable)
   const probe = new THREE.CubeCamera(0.2, 150, target)
   probe.position.set(26, 2, 3)
   sun.shadow.autoUpdate = false
@@ -161,52 +187,79 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
     camera.position.set(...position)
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     const now = performance.now()
-    const minute = settings.minute
-    const level = sky.update(minute, now)
-    particles(camera, settings.weather, now)
-    display(world.show?.age)
-    sparkle(now)
-    if (level !== lastLevel || settings.weather !== lastWeather) {
-      lamps.update(level)
-      for (const surface of windows) surface.emissiveIntensity = level * 0.84
-      for (const { surface, normal, snow } of ground) {
-        const rain = settings.weather === 'rain'
-        surface.map = settings.weather === 'snow' ? snow : normal
-        surface.color.setScalar(rain ? 0.59 : 1)
-        surface.specular.set(rain ? 0x839bb4 : 0x090908)
-        surface.shininess = rain ? 36 : 9
-        if (surface === roadSurface) {
-          probeRoad.map = surface.map
-          probeRoad.color.setScalar((rain ? 0.53 : 0.9) * (1 - 0.9 * level))
+    const inside = world.players.find((p) => p.id === id)?.inside
+    const active = inside === undefined ? scene : interior
+    const parent = inside === undefined ? movable : interior
+    if (people.parent !== parent) parent.add(people)
+    let level = 0
+    if (inside !== undefined) {
+      const kind = doors[inside].kind
+      if (!rooms.has(kind)) {
+        const room = build(indoors(kind))
+        rooms.set(kind, room)
+        interior.add(room)
+      }
+      for (const [key, room] of rooms) room.visible = key === kind
+    } else {
+      const minute = settings.minute
+      level = sky.update(minute, now)
+      if (screen)
+        screen.emissiveIntensity =
+          (0.29 + level) * (0.82 + 0.16 * Math.sin(now * 0.018) + 0.09 * Math.sin(now * 0.071))
+      birds(now, world)
+      crowd(now, level, camera)
+      snow(world, now)
+      particles(camera, settings.weather, now)
+      display(world.show?.age)
+      sparkle(now)
+      if (level !== lastLevel || settings.weather !== lastWeather) {
+        lamps.update(level)
+        for (const surface of windows) surface.emissiveIntensity = level * 0.84
+        for (const { surface, normal, snow } of ground) {
+          const rain = settings.weather === 'rain'
+          surface.map = settings.weather === 'snow' ? snow : normal
+          surface.color.setScalar(rain ? 0.59 : 1)
+          surface.specular.set(rain ? 0x839bb4 : 0x090908)
+          surface.shininess = rain ? 36 : 9
+          if (surface === roadSurface) {
+            probeRoad.map = surface.map
+            probeRoad.color.setScalar((rain ? 0.53 : 0.9) * (1 - 0.9 * level))
+          }
         }
+        if (roadSurface) {
+          roadSurface.reflectivity =
+            settings.weather === 'rain' ? 0.69 : settings.weather === 'snow' ? 0 : 0.038
+          roadSurface.bumpScale = settings.weather === 'snow' ? 0 : 0.004
+        }
+        lastLevel = level
+        lastWeather = settings.weather
       }
-      if (roadSurface) {
-        roadSurface.reflectivity =
-          settings.weather === 'rain' ? 0.69 : settings.weather === 'snow' ? 0 : 0.038
-        roadSurface.bumpScale = settings.weather === 'snow' ? 0 : 0.004
+      if (roadSurface && settings.weather !== 'rain' && settings.weather !== 'snow') {
+        const wet = world.wet ?? 0
+        roadSurface.reflectivity = 0.038 + wet * 0.63
+        roadSurface.specular.setRGB(0.003 + wet * 0.23, 0.003 + wet * 0.31, 0.003 + wet * 0.42)
+        roadSurface.shininess = 9 + wet * 31
       }
-      lastLevel = level
-      lastWeather = settings.weather
+      // Refresh on changes, at most four times a second while dragging the slider.
+      const quarter = Math.floor(minute / 15)
+      if ((reflectionTime !== quarter || reflectionWeather !== settings.weather) && now >= nextProbe) {
+        // Show asphalt in car reflections without sampling the cube being written.
+        if (street) street.material = probeRoad
+        movable.visible = false
+        sky.mesh.position.copy(probe.position)
+        probe.update(gpu, scene)
+        movable.visible = true
+        if (street && roadSurface) street.material = roadSurface
+        reflectionTime = quarter
+        reflectionWeather = settings.weather
+        nextProbe = now + 250
+      }
+      sky.mesh.position.copy(camera.position)
+      for (const car of world.cars) cars.get(car.id)!.move(car, level, now)
     }
-    // Refresh on changes, at most four times a second while dragging the slider.
-    const quarter = Math.floor(minute / 15)
-    if ((reflectionTime !== quarter || reflectionWeather !== settings.weather) && now >= nextProbe) {
-      // Show asphalt in car reflections without sampling the cube being written.
-      if (street) street.material = probeRoad
-      movable.visible = false
-      sky.mesh.position.copy(probe.position)
-      probe.update(gpu, scene)
-      movable.visible = true
-      if (street && roadSurface) street.material = roadSurface
-      reflectionTime = quarter
-      reflectionWeather = settings.weather
-      nextProbe = now + 250
-    }
-    sky.mesh.position.copy(camera.position)
-    for (const car of world.cars) cars.get(car.id)!.move(car, level, now)
     for (const [key, person] of walkers)
       if (!world.players.some((p) => p.id === key && !p.seat && (key !== id || showSelf))) {
-        movable.remove(person.model)
+        people.remove(person.model)
         walkers.delete(key)
       }
     for (const p of world.players) {
@@ -214,12 +267,12 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
       let person = walkers.get(p.id)
       if (!person) {
         person = resident(p, p.id === id)
-        movable.add(person.model)
+        people.add(person.model)
         walkers.set(p.id, person)
       }
       person.move(p, now, level)
     }
-    gpu.render(scene, camera)
+    gpu.render(active, camera)
     labels(camera, world.players, id, showSelf)
   }
 }

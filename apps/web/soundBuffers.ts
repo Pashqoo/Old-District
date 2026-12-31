@@ -6,6 +6,7 @@ const motors = {
   zaz: { firings: 40, body: 168, rasp: 0.33 },
   uaz: { firings: 40, body: 96, rasp: 0.22 },
   zil: { firings: 80, body: 71, rasp: 0.25 },
+  gazelle: { firings: 40, body: 107, rasp: 0.29 },
 }
 const rate = 22050
 const noise = () => Math.random() * 2 - 1
@@ -65,6 +66,54 @@ function footfall(surface: 'hard' | 'wet' | 'snow') {
   return samples
 }
 
+function impacts(door: boolean) {
+  const samples = new Float32Array(rate * (door ? 0.5 : 1.1))
+  // A heavy panel followed by the latch, or three hammer blows on metal.
+  const hits = door ? [0, 0.054] : [0, 0.29, 0.68]
+  for (const [index, time] of hits.entries()) {
+    const start = Math.floor(time * rate)
+    const heavy = door && index === 0
+    const pitch = heavy ? 92 : door ? 865 : 595 + index * 14
+    const level = door && !heavy ? 0.32 : 1 - index * 0.09
+    for (let i = start; i < samples.length; i++) {
+      const t = (i - start) / rate
+      const phase = 2 * Math.PI * pitch * t
+      samples[i] +=
+        level *
+        Math.min(1, t * 900) *
+        (noise() * 0.55 * Math.exp(-85 * t) +
+          Math.sin(phase) * (heavy ? 0.62 : 0.32) * Math.exp(-17 * t) +
+          Math.sin(phase * 2.57) * 0.22 * Math.exp(-32 * t))
+    }
+  }
+  return samples
+}
+
+function bark() {
+  const samples = new Float32Array(rate * 0.32)
+  let phase = 0
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate
+    const pitch = 151 + 195 * Math.exp(-19 * Math.abs(t - 0.045))
+    phase += (2 * Math.PI * pitch * (1 + 0.16 * noise())) / rate
+    const throat = Math.sin(phase + 1.4 * Math.sin(phase * 2)) + 0.52 * Math.sin(phase * 4)
+    samples[i] =
+      (throat * 0.44 + noise() * 0.13) * Math.min(1, t * 65) * Math.exp(-19 * Math.max(0, t - 0.062))
+  }
+  return samples
+}
+
+function horn() {
+  const samples = new Float32Array(rate / 10)
+  for (let i = 0; i < samples.length; i++) {
+    const phase = (2 * Math.PI * i) / rate
+    samples[i] =
+      0.32 * (Math.sin(410 * phase) + Math.sin(510 * phase)) +
+      0.13 * (Math.sin(820 * phase) + Math.sin(1530 * phase))
+  }
+  return samples
+}
+
 function gusts() {
   const data = new Float32Array(9 * rate)
   let mid = 0,
@@ -109,6 +158,11 @@ const samples = {
   zaz: engineBuffer('zaz'),
   zil: engineBuffer('zil'),
   uaz: engineBuffer('uaz'),
+  gazelle: engineBuffer('gazelle'),
+  hammer: impacts(false),
+  door: impacts(true),
+  bark: bark(),
+  horn: horn(),
   tires: roadNoise(),
   wind: gusts(),
   hard: footfall('hard'),

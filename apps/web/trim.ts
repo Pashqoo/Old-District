@@ -5,6 +5,7 @@ import type { Model } from '../../world/quarter.ts'
 import { paint } from './materials.ts'
 
 const plates = {
+  bus: '07-75 МКА',
   vaz: '34-18 МКЛ',
   zaz: '25-49 МКЛ',
   zil: '76-41 МКП',
@@ -19,6 +20,7 @@ export function registration(model: THREE.Group, id: Model) {
   const [front, back, height] = {
     vaz: [-2.051, 2.002, 0.569],
     zaz: [-1.873, 1.854, 0.652],
+    gazelle: [-2.757, 2.75, 0.486],
     zil: [-3.35, 2.747, 0.84],
     uaz: [-2.236, 2.11, 0.798],
   }[spec(id).model]

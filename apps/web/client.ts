@@ -1,8 +1,8 @@
+import { actionFor } from './action.ts'
 import {
-  atLauncher,
+  syncRiders,
   advance,
   type Input,
-  nearby,
   type Player,
   step,
   type World,
@@ -14,11 +14,12 @@ import { Controls, wrap } from './input.ts'
 import { skySettings } from './settings.ts'
 import { GameAudio } from './gameAudio.ts'
 import { Voice } from './voice.ts'
+import type { Switch } from '../../packages/sim/effects.ts'
 import { Motion } from './motion.ts'
 
 const errors = {
   firing: 'Салют уже идёт',
-  busy: 'За рулём уже есть водитель',
+  busy: 'Место уже занято',
   distance: 'Подойдите ближе',
   moving: 'Сначала остановитесь',
   blocked: 'Нет места для выхода',
@@ -57,7 +58,19 @@ export class Client {
   world?: World
   self?: Player
   pending: { seq: number; input: Input }[] = []
-  controls = new Controls(() => this.interact())
+  private buttonSeq = 0
+  controls = new Controls(
+    (ride) => this.interact(ride),
+    (button: Switch) => {
+      if (!this.status)
+        this.send({
+          kind: 'switch',
+          button,
+          seq: ++this.buttonSeq,
+          yaw: button === 'snowball' ? wrap(this.controls.yaw) : undefined,
+        })
+    },
+  )
   status = 'Подключение к району…'
   notice = ''
   until = 0
@@ -171,7 +184,7 @@ export class Client {
       this.socket.send(JSON.stringify(m))
     }
   }
-  interact() {
+  interact(ride = false) {
     if (
       !this.world ||
       !this.self ||
@@ -180,32 +193,23 @@ export class Client {
       this.socket?.readyState !== WebSocket.OPEN
     )
       return
-    this.launching = atLauncher(this.self)
-    if (this.launching) {
-      if (this.world.show) return
-      this.awaitingAction = true
-      this.send({ kind: 'launch', seq: ++this.actionSeq })
-      return
-    }
-    const car = nearby(this.world, this.self)
-    if (car) {
-      this.awaitingAction = true
-      this.send({
-        kind: 'action',
-        seq: ++this.actionSeq,
-        car: car.id,
-        enter: !this.self.seat,
-      })
-    } else {
-      this.notice = 'Подойдите к машине'
-      this.until = performance.now() + 1100
-    }
+    const action = actionFor(this.world, this.self, ride)
+    if (!action) return
+    this.launching = action.message.kind === 'launch'
+    this.awaitingAction = true
+    this.send({ ...action.message, seq: ++this.actionSeq })
   }
   receive(m: Extract<Packet, { kind: 'snapshot' }>) {
     const world = structuredClone(m.world)
     const p = world.players.find((p) => p.id === this.id)!
     const now = performance.now()
-    const reset = this.tick < 0 || this.self?.seat !== p.seat
+    const reset =
+      this.tick < 0 ||
+      this.self?.seat !== p.seat ||
+      this.self?.bench !== p.bench ||
+      this.self?.inside !== p.inside
+    if (this.self?.inside !== p.inside) this.voice.silence()
+    else this.voice.retainSpeakers(world.players, p.inside)
     if (reset) {
       this.controls.reset()
       this.awaitingAction = false
@@ -253,6 +257,8 @@ export class Client {
       return
     }
     if (now - this.lastSnapshot > 1000) return
+    // Never replay outdoor controls in a newly entered room or vehicle.
+    if (this.awaitingAction && !this.launching) return
     this.motion.update(dt)
     this.accumulator += dt
     while (this.accumulator >= step) {
@@ -272,14 +278,24 @@ export class Client {
     const local = world.players.find((p) => p.id === this.self!.id)!
     const pose = this.motion.sample(local, this.accumulator / step)
     Object.assign(local, pose)
-    if (local.seat)
+    if (local.seat && !local.passenger)
       Object.assign(
         world.cars.find((c) => c.id === local.seat)!,
         pose,
       )
     const at = now - 130
     const b = this.history.findIndex((item) => item.time >= at)
-    if (b < 0) return world
+    const visible = () => {
+      syncRiders(world)
+      world.players = world.players.filter((p) => p.inside === local.inside)
+      if (local.inside !== undefined) {
+        world.cars = []
+        delete world.show
+        delete world.snowballs
+      }
+      return world
+    }
+    if (b < 0) return visible()
     const start = this.history[Math.max(0, b - 1)],
       end = this.history[b]
     const t = Math.max(0, (at - start.time) / Math.max(1, end.time - start.time))
@@ -294,8 +310,12 @@ export class Client {
       if (p.id !== this.id && !p.seat) {
         blend(
           p,
-          start.world.players.find((q) => q.id === p.id && !q.seat),
-          end.world.players.find((q) => q.id === p.id && !q.seat),
+          start.world.players.find(
+            (q) => q.id === p.id && q.inside === p.inside && q.bench === p.bench && !q.seat,
+          ),
+          end.world.players.find(
+            (q) => q.id === p.id && q.inside === p.inside && q.bench === p.bench && !q.seat,
+          ),
         )
       }
     }
@@ -312,6 +332,6 @@ export class Client {
         }
       }
     }
-    return world
+    return visible()
   }
 }

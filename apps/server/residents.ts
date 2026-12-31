@@ -101,7 +101,12 @@ class ShopQueue {
     // A player can stand at either door. Leave occupied places free.
     for (let i = 0; i <= place; i++) {
       if (i) spot.x -= queueSpacing
-      while (world.players.some((other) => !other.bot && !other.seat && distance(other, spot) < 0.8))
+      while (
+        world.players.some(
+          (other) =>
+            other.inside === undefined && !other.bot && !other.seat && distance(other, spot) < 0.8,
+        )
+      )
         spot.x -= queueSpacing
     }
     if (path.length === 2) path[0].x = spot.x

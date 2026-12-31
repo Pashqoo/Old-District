@@ -111,7 +111,7 @@ export function streetSurface(base: HTMLCanvasElement) {
     for (let z = -19; z <= 19; z += 4) stripe(w / 2 - 3.5, h / 2 + (z - 1) * meter, 7, 2 * meter)
     for (const side of [-1, 1])
       for (let i = 0; i < 10; i++)
-        stripe((0.66 + i * 0.9) * meter, h / 2 + (side * 16 - 1.5) * meter, 0.47 * meter, 3 * meter)
+        stripe((0.66 + i * 0.9) * meter, h / 2 + (side * 18.8 - 1.5) * meter, 0.47 * meter, 3 * meter)
     const p = c.getImageData(0, 0, w, h)
     for (let i = 0; i < p.data.length; i += 4) {
       const n = (rand() - 0.5) * 18

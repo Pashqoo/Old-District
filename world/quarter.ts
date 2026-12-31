@@ -1,4 +1,5 @@
-export const version = 6
+import { route, streetObstacles, workshop } from './places.ts'
+export const version = 7
 export const limit = 34
 export const road = 26
 export const roadWidth = 10
@@ -17,6 +18,7 @@ export const spawns = [
 ]
 
 const models = {
+  gazelle: { title: 'Газель № 7', width: 2, length: 5.5, top: 10, acceleration: 3.6, wheelbase: 2.93 },
   vaz: { title: 'ВАЗ-2101', width: 1.64, length: 4.07, top: 16, acceleration: 4.6, wheelbase: 2.42 },
   zaz: { title: 'ЗАЗ-968', width: 1.57, length: 3.73, top: 13, acceleration: 3.8, wheelbase: 2.16 },
   zil: { title: 'ЗИЛ-130', width: 2.55, length: 6.68, top: 12, acceleration: 2.7, wheelbase: 3.8 },
@@ -46,6 +48,7 @@ export const launcher = { x: 19.45, z: -1.85, w: 0.87, d: 0.87 }
 export const salvo = { charges: 5, interval: 1.28, flight: 1.35, fade: 2.55 }
 export const showDuration = (salvo.charges - 1) * salvo.interval + salvo.flight + salvo.fade
 export const fleet = [
+  vehicle('bus', 'gazelle', route[0].x, route[0].z, Math.PI / 2),
   vehicle('vaz', 'vaz', 29, 4, 0),
   vehicle('zaz', 'zaz', 22.8, -5, Math.PI),
   vehicle('zil', 'zil', -29.5, -11, Math.PI),
@@ -78,11 +81,11 @@ export const blocks: Rect[] = [
   { x: -14, z: 0, w: 10, d: 34 },
   { x: 5, z: 14, w: 23, d: 9 },
   { x: 40, z: -5, w: 11, d: 46 },
-  { x: 41, z: 25, w: 12, d: 10 },
+  { x: 39.5, z: 25, w: 10, d: 12 },
   { x: -40, z: 0, w: 11, d: 57 },
   { x: -13, z: -40, w: 39, d: 11 },
   { x: 18, z: 40, w: 43, d: 11 },
-  { x: -24, z: 40, w: 29, d: 11 },
+  { x: -22, z: 40, w: 29, d: 11 },
   { x: 20, z: -59, w: 50, d: 11 },
   { x: 62, z: 0, w: 13, d: 68 },
 ]
@@ -134,18 +137,18 @@ export const trees = [
   [33, -10],
   [33, -18],
   [33, -30],
-  [-33, 23],
+  [-33, 26],
   [-33, 6],
   [-33, -7],
   [-33, -22],
   [-14, 33],
-  [5, 33],
-  [23, 33],
+  [3.5, 33],
+  [16.75, 33],
   [-26, -33],
   [-8, -33],
-  [8, -33],
+
   [12, -33],
-  [33.3, 24],
+  [33.3, 26],
   [-19, 18],
   [-18, -18],
   [18, 17],
@@ -160,7 +163,15 @@ export const obstacles: Rect[] = [
   bin,
   fir,
   launcher,
-  ...garages,
+  ...streetObstacles,
+  ...garages.flatMap((g, i) =>
+    i !== workshop
+      ? [g]
+      : [
+          { x: g.x, z: g.z - 2.5, w: g.w, d: 1 },
+          ...[-1, 1].map((s) => ({ x: g.x + 1.79 * s, z: g.z, w: 0.4, d: g.d })),
+        ],
+  ),
   courtyard.swings,
   courtyard.sandpit,
   courtyard.climbingFrame,

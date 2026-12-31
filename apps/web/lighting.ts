@@ -146,6 +146,7 @@ export function headlightsOn(car: Pick<Car, 'driver' | 'speed'>) {
 
 // Rear lenses in metres, measured on the four prepared meshes (rear faces +Z).
 const rear = {
+  gazelle: { x: 0.852, y: 1.034, z: 2.663, w: 0.094, h: 0.15 },
   vaz: { x: 0.587, y: 0.643, z: 2.02, w: 0.127, h: 0.083 },
   zaz: { x: 0.403, y: 0.647, z: 1.865, w: 0.061, h: 0.111 },
   zil: { x: 0.744, y: 0.875, z: 2.737, w: 0.238, h: 0.084 },
@@ -250,9 +251,34 @@ export function vehicleLights(id: Model, model: THREE.Group) {
   const [x, y, z] = {
     vaz: [0.59, 0.66, -1.95],
     zaz: [0.57, 0.69, -1.82],
+    gazelle: [0.712, 0.793, -2.671],
     zil: [0.96, 1.08, -3.29],
     uaz: [0.682, 1.008, -2.196],
   }[spec(id).model]
+  const tailPos = rear[spec(id).model]
+  const indicators = [-1, 1].map((s) => {
+    const group = new THREE.Group()
+    const amber = new THREE.MeshBasicMaterial({ color: 0xff9f19 })
+    const halo = new THREE.SpriteMaterial({
+      map: glow,
+      color: 0xff940e,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    for (const [a, b, c] of [
+      [x + 0.114, y, z - 0.025],
+      [tailPos.x, tailPos.y + tailPos.h * 0.5 + 0.054, tailPos.z + 0.028],
+    ]) {
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.082, 0.046), amber)
+      lens.position.set(s * a, b, c)
+      const sprite = new THREE.Sprite(halo)
+      sprite.position.copy(lens.position)
+      sprite.scale.setScalar(1.16)
+      group.add(lens, sprite)
+    }
+    model.add(group)
+    return group
+  })
   const lenses = new THREE.Group()
   const flare = new THREE.SpriteMaterial({
     map: glow,
@@ -276,6 +302,9 @@ export function vehicleLights(id: Model, model: THREE.Group) {
   beam.target.position.set(0, -0.6, -14)
   model.add(lenses, beam, beam.target)
   return (car: Car, level: number, now: number) => {
+    for (const [i, group] of indicators.entries())
+      group.visible =
+        now % 840 < 430 && (car.signal === 'hazard' || car.signal === (i ? 'right' : 'left'))
     tail(car, level)
     beacon?.(car, level, now)
     const on = headlightsOn(car)

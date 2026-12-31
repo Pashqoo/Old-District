@@ -67,10 +67,11 @@ async function start() {
       client.audio.update(now, world, p, yaw, client.sky.state, !client.status)
       const backX = Math.sin(yaw),
         backZ = Math.cos(yaw)
-      const third = !p.seat && thirdPerson()
+      const third = !p.seat && p.inside === undefined && p.bench === undefined && thirdPerson()
       const model = p.seat && spec(p.seat).model
-      const truck = model === 'zil'
+      const truck = model === 'zil' || model === 'gazelle'
       const distance = p.seat ? (truck ? 9 : 6.4) : third ? 3.65 : 0
+      if (previousFocus?.inside !== p.inside || previousFocus?.bench !== p.bench) offset = undefined
       offset ??= [backX * distance, p.seat ? 3.12 : 1.64, backZ * distance]
       if (previousFocus && previousFocus.id === p.id && previousFocus.seat !== p.seat) {
         offset[0] += previousFocus.x - p.x
@@ -88,7 +89,9 @@ async function start() {
           ? (truck ? 3.5 : model === 'uaz' ? 2.9 : 2.45) + arm * 0.105
           : third
             ? 1.64 + arm * 0.225
-            : 1.64)
+            : p.bench !== undefined
+              ? 1.32
+              : 1.64)
       offset[1] += (height - offset[1]) * alpha
       const camera: V = [p.x + offset[0], offset[1], p.z + offset[2]]
       const age = world.show?.age ?? -1

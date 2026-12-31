@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { routePlates } from './bus.ts'
 import { chrome, registration } from './trim.ts'
 import { vanFinish } from './van.ts'
 import { spec, steeringAngle, type Car } from '../../packages/sim/index.ts'
@@ -10,7 +11,8 @@ import vaz from '../../assets/vaz.glb?url'
 import zaz from '../../assets/zaz.glb?url'
 import zil from '../../assets/zil.glb?url'
 import uaz from '../../assets/uaz.glb?url'
-const sources = { vaz, zaz, zil, uaz }
+import gazelle from '../../assets/gazelle.glb?url'
+const sources = { vaz, zaz, zil, uaz, gazelle }
 const models = new Map<string, Promise<THREE.Group>>()
 async function load(id: Model) {
   const key = spec(id).model
@@ -89,6 +91,7 @@ export async function automobile(id: Model, reflection: THREE.CubeTexture) {
   })
   if (id === 'ambulance' || id === 'militia') markings(model, id)
   if (spec(id).model === 'vaz') chrome(model, reflection)
+  if (id === 'bus') routePlates(model)
   registration(model, id)
   model.add(contactShadow(id))
   const wheels = model.children.filter((node) => node.name.startsWith('Wheel'))

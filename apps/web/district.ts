@@ -1,3 +1,6 @@
+import { workshop } from '../../world/places.ts'
+import { places } from './places.ts'
+import { details } from './details.ts'
 import { firTree } from './fir.ts'
 import {
   benches,
@@ -141,6 +144,7 @@ export async function district() {
     }
   }
   for (const g of garages) {
+    if (g === garages[workshop]) continue
     box(g.x, 1.46, g.z, g.w, 2.92, g.d, '#948679')
     box(g.x, 2.94, g.z, 4, 0.17, g.d + 0.25, steel)
     for (const s of [-1, 1]) {
@@ -203,9 +207,11 @@ export async function district() {
       rod([k, sag(k), 20 * s], [k + 1, sag(k + 1), 20 * s], 0.012, dark, 3)
     }
   }
+  details(mesh, places(mesh, fixtures, windows))
   const soil = playground(mesh)
   const cutouts = autumn(mesh)
   return {
+    screen: frontage.screen,
     decorate: firTree(mesh, cutouts),
     mesh,
     fixtures,

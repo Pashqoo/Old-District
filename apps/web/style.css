@@ -710,3 +710,37 @@ body:has(#entry[open]) > :is(header, #status, #map, #tips, .touch) {
   margin-left: auto;
   font-size: 13px;
 }
+#actions {
+  position: fixed;
+  display: flex;
+  gap: 5px;
+  bottom: calc(var(--pad) + 115px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#actions button {
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: #172825dc;
+  color: #fff;
+  min-height: 42px;
+}
+#actions button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--gold);
+}
+.mobile #actions kbd {
+  display: none;
+}
+.mobile #actions {
+  bottom: 115px;
+}
+@media (max-width: 700px) {
+  .mobile #actions {
+    bottom: 220px;
+  }
+  .mobile #action {
+    white-space: normal;
+  }
+}

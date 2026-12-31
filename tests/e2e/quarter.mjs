@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { fleet } from '../../world/quarter.ts'
 import { chromium } from 'playwright-core'
 
 const port = Number(process.env.TEST_PORT || 5184)
@@ -142,10 +143,10 @@ try {
     performance
       .getEntriesByType('resource')
       .filter((r) => r.name.endsWith('.glb'))
-      .map((r) => r.encodedBodySize),
+      .map((r) => ({ name: r.name.split('/').at(-1).split('-')[0], size: r.encodedBodySize })),
   )
-  assert.equal(models.length, 4)
-  assert.ok(models.every((size) => size > 0))
+  assert.deepEqual(models.map((m) => m.name).sort(), [...new Set(fleet.map((c) => c.model))].sort())
+  assert.ok(models.every(({ size }) => size > 0))
   const timing = await pc.evaluate(async () => {
     const delta = []
     let prev = performance.now()

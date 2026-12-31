@@ -1,4 +1,5 @@
-import { magnit, entrances, type Rect } from '../../world/quarter.ts'
+import { replaced } from '../../world/doors.ts'
+import { entrances, type Rect } from '../../world/quarter.ts'
 import type { Mesh, Paint, V } from './geometry.ts'
 import { paint, random } from './materials.ts'
 
@@ -229,6 +230,20 @@ export function houseFronts(
     iron = '#363b38',
     cream = '#cccaba'
   const board = notices()
+  const screen = paint(128, 96, (c) => {
+    c.fillStyle = '#365567'
+    c.fillRect(0, 0, 128, 96)
+    c.fillStyle = '#90c9e6'
+    c.fillRect(7, 6, 114, 81)
+    c.fillStyle = '#365167'
+    c.beginPath()
+    c.arc(64, 43, 17, 0, Math.PI * 2)
+    c.fill()
+    c.fillRect(39, 60, 54, 27)
+    c.fillStyle = '#e6decb'
+    c.fillRect(10, 73, 102, 7)
+  })
+  windows.set(screen, screen)
   const doors = ['#2f554f', '#405464', '#644739'].map((color) =>
     paint(512, 512, (c) => {
       c.fillStyle = color
@@ -247,7 +262,7 @@ export function houseFronts(
   doors.forEach((door) => porch.add(door))
   porch.add(board)
   porch.add(stone)
-  return (b: Rect, side: number, index: number) => {
+  const render = (b: Rect, side: number, index: number) => {
     if (!addresses[index] || (index >= 2 && side !== -Math.sign(b.w > b.d ? b.z : b.x))) return false
     const wide = b.w > b.d
     const length = wide ? b.w : b.d
@@ -299,6 +314,10 @@ export function houseFronts(
           for (const side of [-1, 1])
             box(windowZ + side * (d ? 1.005 : 0.7), y + 1.462, 0.063, 0.071, 1.62, 0.092, '#908e82')
         }
+        if (j >= 1 && (i + index + j * 2) % 6 === 1) {
+          box(z - 3.18, y + 1.31, 0.088, 0.826, 0.636, 0.12, '#323132')
+          panel(z - 3.18, y + 1.31, 0.154, 0.741, 0.548, screen)
+        }
         if (!j || z + 3.2 > end - 1.1) continue
         const center = Math.min(z + 3.2, end - 1.51)
         const tone = rails[Math.floor(rand() * rails.length)]
@@ -330,13 +349,40 @@ export function houseFronts(
           box(center - 0.36, y + 0.98, 1.3, 0.77, 0.31, 0.06, '#923f30')
           box(center + 0.27, y + 0.91, 1.3, 0.45, 0.46, 0.06, '#b3b0a1')
         }
+        if ((index + i + j) % 4 === 0) {
+          mesh.rod(point(center + 1, y + 1.81, 1.23), point(center + 1, y + 1.97, 1.58), 0.067, iron)
+          mesh.rod(
+            point(center + 1, y + 1.97, 1.58),
+            point(center + 1, y + 2.026, 1.71),
+            0.12,
+            '#d7d4c8',
+            14,
+            0.398,
+          )
+          mesh.rod(point(center + 1, y + 1.7, 1.64), point(center + 1, y + 2, 1.99), 0.02, iron)
+        } else if (open || j === 1) {
+          mesh.rod(
+            point(center - 1.42, y + 1.89, 1.36),
+            point(center + 1.42, y + 1.89, 1.36),
+            0.012,
+            iron,
+            4,
+          )
+          for (let n = 0; n < 4; n++) {
+            const a = center - 1 + n * 0.625
+            const color = ['#ced9d5', '#768796', '#c8a9a2', '#ddd8bf'][(n + i + j) % 4]
+            box(a, y + 1.55, 1.36, 0.431, 0.68, 0.019, color)
+            box(a, y + 1.78, 1.36, 0.568, 0.22, 0.022, color)
+            for (const s of [-1, 1]) box(a + s * 0.164, y + 1.89, 1.36, 0.036, 0.097, 0.04, '#9b7954')
+          }
+        }
         if (rand() < 0.4) {
           box(z - 2.02, y + 1.27, 0.25, 0.78, 0.51, 0.42, '#cecaba')
           for (let k = 0; k < 8; k++)
             box(z - 2.13, y + 1.1 + k * 0.047, 0.47, 0.42, 0.017, 0.024, '#585d55')
         }
       }
-      if (index === 0 && side === 1 && Math.abs(z - magnit.z) < magnit.d / 2) continue
+      if (replaced(index, side, z)) continue
       const pipe = z - 1.82
       mesh.rod(point(pipe, 0.47, 0.21), point(pipe, 15, 0.21), 0.089, '#736d5d', 9)
       for (let k = 0; k < 6; k++) box(pipe, 0.81 + k * 2.7, 0.21, 0.23, 0.06, 0.23, iron)
@@ -390,4 +436,5 @@ export function houseFronts(
     }
     return true
   }
+  return Object.assign(render, { screen })
 }

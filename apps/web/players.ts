@@ -50,8 +50,11 @@ export function nameplates() {
       label.classList.toggle('own', p.id === id)
       if (label.textContent !== p.name) label.textContent = p.name
       const model = p.seat && spec(p.seat).model
-      const height = model === 'zil' ? 3.25 : model === 'uaz' ? 2.7 : p.seat ? 2 : 2.06
-      point.set(p.x, height + (pavement(p) ? sidewalkHeight : 0), p.z).project(camera)
+      const height =
+        model === 'zil' || model === 'gazelle' ? 3.25 : model === 'uaz' ? 2.7 : p.seat ? 2 : 2.06
+      point
+        .set(p.x, height - (p.bench !== undefined ? 0.27 : 0) + (pavement(p) ? sidewalkHeight : 0), p.z)
+        .project(camera)
       label.hidden =
         (!showSelf && !p.seat && p.id === id) ||
         Math.abs(point.z) > 1 ||
@@ -62,7 +65,7 @@ export function nameplates() {
           'translate(' +
           Math.round(((1 + point.x) * innerWidth) / 2) +
           'px,' +
-          Math.round(((1 - point.y) * innerHeight) / 2) +
+          Math.round(((1 - point.y) * innerHeight) / 2 - (p.passenger ?? 0) * 28) +
           'px) translate(-50%,-100%)'
     }
   }

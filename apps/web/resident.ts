@@ -155,6 +155,16 @@ export function resident(p: Player, local: boolean) {
       arm.rotation.x = -swing * (0.43 + 0.32 * run) - run * 0.32
       elbow.rotation.x = 0.16 + run * 0.95
     }
+    if (p.bench !== undefined) {
+      model.position.y = sidewalkHeight - 0.27
+      contact.position.y = 0.29
+      for (const { hip, knee, arm, elbow } of limbs) {
+        hip.rotation.x = 1.48
+        knee.rotation.x = -1.52
+        arm.rotation.x = 0.22
+        elbow.rotation.x = 1.03
+      }
+    }
     if (smoke) {
       // Warm spill from the shop canopy, without a dynamic light per fixture.
       shopCloth.color.setRGB(1 + light * 6, 1 + light * 3.6, 1 + light * 1.6)

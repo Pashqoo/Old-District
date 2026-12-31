@@ -1,4 +1,5 @@
 import { frameBytes, frameSamples, headerBytes, sampleRate } from '../../packages/protocol/voice.ts'
+import type { Player } from '../../packages/sim/index.ts'
 import type { GameAudio } from './gameAudio.ts'
 import { byId } from './input.ts'
 
@@ -25,7 +26,7 @@ export class Voice {
   private generation = 0
   private pending = false
   private next = new Map<number, number>()
-  private playing = new Set<AudioBufferSourceNode>()
+  private playing = new Map<AudioBufferSourceNode, number>()
   private send: (frame: ArrayBuffer) => boolean
   private notice: (text: string) => void
 
@@ -64,11 +65,21 @@ export class Voice {
     this.stop()
     this.silence()
   }
-  private silence() {
-    for (const source of this.playing) source.stop()
+  silence() {
+    for (const source of this.playing.keys()) source.stop()
     this.incoming(false)
     this.playing.clear()
     this.next.clear()
+  }
+  retainSpeakers(players: Player[], inside: Player['inside']) {
+    if (!this.playing.size) return
+    for (const [source, id] of this.playing) {
+      if (players.some((p) => p.id === id && !p.offline && p.inside === inside)) continue
+      source.stop()
+      this.playing.delete(source)
+      this.next.delete(id)
+    }
+    if (!this.playing.size) this.incoming(false)
   }
   private stop() {
     this.generation++
@@ -215,7 +226,7 @@ export class Voice {
     source.buffer = buffer
     source.connect(ctx.destination)
     source.onended = () => this.playing.delete(source)
-    this.playing.add(source)
+    this.playing.set(source, speaker)
     source.start(start)
     this.next.set(speaker, start + buffer.duration)
   }

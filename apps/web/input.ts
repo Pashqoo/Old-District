@@ -1,3 +1,4 @@
+import { switches, type Switch } from '../../packages/sim/effects.ts'
 import { idle, type Input } from '../../packages/sim/index.ts'
 export const byId = (id: string) => document.getElementById(id)!
 export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -40,7 +41,7 @@ export class Controls {
       yaw: wrap(this.yaw),
     }
   }
-  constructor(action: () => void) {
+  constructor(action: (ride?: boolean) => void, operate: (button: Switch) => void) {
     const help = byId('instructions') as HTMLDialogElement
     const settings = byId('settings') as HTMLDialogElement
     const roster = byId('roster') as HTMLDialogElement
@@ -77,7 +78,17 @@ export class Controls {
     })
     globalThis.addEventListener('keydown', (e) => {
       if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (!e.repeat && e.code === 'KeyE') action()
+      if (!e.repeat) {
+        if (e.code === 'KeyE') action()
+        if (e.code === 'KeyG') action(true)
+        const button = (
+          { KeyZ: 'left', KeyX: 'hazard', KeyC: 'right', KeyH: 'horn', KeyF: 'snowball' } as Record<
+            string,
+            Switch
+          >
+        )[e.code]
+        if (button) operate(button)
+      }
       this.keys.add(e.code)
     })
     globalThis.addEventListener('keyup', (e) => this.keys.delete(e.code))
@@ -89,7 +100,9 @@ export class Controls {
       if (event.key === 'Escape') unlock()
     })
     document.addEventListener('visibilitychange', () => this.reset())
-    byId('action').onclick = action
+    byId('action').onclick = () => action()
+    byId('ride').onclick = () => action(true)
+    for (const key of switches) byId(key).onclick = () => operate(key)
     const expand = byId('expand')
     if (!document.fullscreenEnabled) expand.hidden = true
     expand.onclick = () =>
