@@ -1,6 +1,7 @@
 import { workshop } from '../../world/places.ts'
 import { places } from './places.ts'
 import { details } from './details.ts'
+import { garageGraffiti } from './graffiti.ts'
 import { firTree } from './fir.ts'
 import {
   benches,
@@ -161,6 +162,7 @@ export async function district() {
     }
     box(g.x, 2.71, g.z + 3.06, 3.8, 0.084, 0.093, '#544138')
   }
+  garageGraffiti(mesh, concrete)
   const { x, z, w, d } = market
   box(x, 2.5, z, w, 5, d, brick)
   box(x, 4.82, z, w + 0.5, 0.4, d + 0.45, cream)
