@@ -1,0 +1,248 @@
+import { advance, type Input, nearby, type Player, step, type World } from '../../packages/sim/index.ts'
+import { version as map } from '../../world/quarter.ts'
+import { type Command, type Packet, version } from '../../packages/protocol/index.ts'
+import { Controls, wrap } from './input.ts'
+
+import { Motion } from './motion.ts'
+
+const errors = {
+  busy: 'За рулём уже есть водитель',
+  distance: 'Подойдите ближе',
+  moving: 'Сначала остановитесь',
+  blocked: 'Нет места для выхода',
+  invalid: 'Действие недоступно',
+}
+export class Client {
+  socket?: WebSocket
+  id = 0
+  seq = 0
+  actionSeq = 0
+  awaitingAction = false
+  tick = -1
+  world?: World
+  self?: Player
+  pending: { seq: number; input: Input }[] = []
+  controls = new Controls(() => this.interact())
+  status = 'Подключение к району…'
+  notice = ''
+  until = 0
+  lastFrame = 0
+  lastSnapshot = 0
+  accumulator = 0
+  delay = 300
+  stopped = false
+  private motion = new Motion()
+  private history: { time: number; world: World }[] = []
+  constructor() {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.socket?.readyState === WebSocket.OPEN) {
+        this.send({
+          kind: 'input',
+          seq: ++this.seq,
+          input: this.controls.sample(),
+        })
+        this.socket.close()
+      }
+    })
+  }
+  connect() {
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', () => this.connect(), {
+        once: true,
+      })
+      return
+    }
+    const url = new URL('/game', location.href)
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    this.tick = -1
+    const ws = (this.socket = new WebSocket(url))
+    const timeout = setTimeout(() => {
+      ws.close()
+    }, 3000)
+    ws.onopen = () =>
+      this.send({
+        kind: 'hello',
+        protocol: version,
+        map,
+        token: sessionStorage.getItem('district') ?? '',
+      })
+    ws.onmessage = (e) => {
+      const m: Packet = JSON.parse(e.data)
+      if (m.kind === 'error') {
+        if (m.reason === 'expired') {
+          sessionStorage.removeItem('district')
+          return
+        }
+        this.stopped = true
+        this.status =
+          m.reason === 'version'
+            ? 'Обновите страницу для новой версии'
+            : 'Во дворе нет мест. Попробуйте позже'
+      }
+      if (m.kind === 'welcome') {
+        this.id = m.id
+        this.tick = -1
+        this.seq = 0
+        this.actionSeq = 0
+        this.pending = []
+        this.history = []
+        sessionStorage.setItem('district', m.token)
+      }
+      if (m.kind === 'snapshot' && m.tick > this.tick) {
+        if (this.tick < 0) {
+          clearTimeout(timeout)
+          this.delay = 300
+        }
+        this.receive(m)
+      }
+      if (m.kind === 'result' && m.seq === this.actionSeq && m.outcome !== 'ok') {
+        this.awaitingAction = false
+        this.notice = errors[m.outcome]
+        this.until = performance.now() + 1800
+      }
+    }
+    ws.onclose = (e) => {
+      clearTimeout(timeout)
+      this.controls.reset()
+      if (e.code === 4001) {
+        this.stopped = true
+        this.status = 'Игра открыта в другой вкладке'
+      }
+      if (this.stopped) return
+      this.status = 'Восстанавливаем связь…'
+      setTimeout(() => this.connect(), this.delay)
+      this.delay = Math.min(4000, this.delay * 2)
+    }
+  }
+  send(m: Command) {
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify(m))
+    }
+  }
+  interact() {
+    if (
+      !this.world ||
+      !this.self ||
+      this.status ||
+      this.awaitingAction ||
+      this.socket?.readyState !== WebSocket.OPEN
+    )
+      return
+    const car = nearby(this.world, this.self)
+    if (car) {
+      this.awaitingAction = true
+      this.send({
+        kind: 'action',
+        seq: ++this.actionSeq,
+        car: car.id,
+        enter: !this.self.seat,
+      })
+    } else {
+      this.notice = 'Подойдите к машине'
+      this.until = performance.now() + 1100
+    }
+  }
+  receive(m: Extract<Packet, { kind: 'snapshot' }>) {
+    const world = structuredClone(m.world)
+    const p = world.players.find((p) => p.id === this.id)!
+    const now = performance.now()
+    const reset = this.tick < 0 || this.self?.seat !== p.seat
+    if (reset) {
+      this.controls.reset()
+      this.awaitingAction = false
+      this.controls.driving = !!p.seat
+      this.controls.yaw = wrap(p.yaw)
+      this.controls.orbit = 0
+      this.controls.pitch = -0.08
+      this.pending = []
+      this.accumulator = 0
+    }
+    const previous = this.history.at(-1)
+    const expected = previous ? previous.time + (m.tick - this.tick) * step * 1000 : now
+    // Arrival jitter should not change remote driving speed.
+    const time = Math.abs(now - expected) > 130 ? now : expected + (now - expected) * 0.05
+    this.lastSnapshot = now
+    this.tick = m.tick
+    this.status = ''
+    this.history.push({ time, world: m.world })
+    if (this.history.length > 6) this.history.shift()
+    this.pending = this.pending.filter((c) => c.seq > m.ack)
+    for (const cmd of this.pending) advance(world, p, cmd.input)
+    this.motion.reconcile(reset ? undefined : this.self, p)
+    this.world = world
+    this.self = p
+  }
+  update(now: number) {
+    const dt = Math.max(0, Math.min(0.1, (now - this.lastFrame) / 1000))
+    this.lastFrame = now
+    if (
+      !this.self ||
+      !this.world ||
+      this.stopped ||
+      this.socket?.readyState !== WebSocket.OPEN ||
+      this.tick < 0
+    )
+      return
+    if (now - this.lastSnapshot > 500) this.status = 'Ожидаем сервер…'
+    if (now - this.lastSnapshot > 2000) {
+      this.socket.close()
+      return
+    }
+    if (now - this.lastSnapshot > 1000) return
+    this.motion.update(dt)
+    this.accumulator += dt
+    while (this.accumulator >= step) {
+      this.accumulator -= step
+      const cmd = { seq: ++this.seq, input: this.controls.sample() }
+      this.pending.push(cmd)
+      this.send({ ...cmd, kind: 'input' })
+      const before = { ...this.self }
+      advance(this.world, this.self, cmd.input)
+      this.motion.tick(before, this.self)
+    }
+  }
+  // Return a visual copy. Prediction and collision checks always use the latest authoritative neighbours.
+  view(now: number) {
+    const world = structuredClone(this.world!)
+    const local = world.players.find((p) => p.id === this.self!.id)!
+    const pose = this.motion.sample(local, this.accumulator / step)
+    Object.assign(local, pose)
+    if (local.seat)
+      Object.assign(
+        world.cars.find((c) => c.id === local.seat)!,
+        pose,
+      )
+    const at = now - 130
+    const b = this.history.findIndex((item) => item.time >= at)
+    if (b < 0) return world
+    const start = this.history[Math.max(0, b - 1)],
+      end = this.history[b]
+    const t = Math.max(0, (at - start.time) / Math.max(1, end.time - start.time))
+    type Pose = { x: number; z: number; yaw: number }
+    function blend(dest: Pose, a?: Pose, z?: Pose) {
+      if (!a || !z) return
+      dest.x = a.x + (z.x - a.x) * t
+      dest.z = a.z + (z.z - a.z) * t
+      dest.yaw = a.yaw + wrap(z.yaw - a.yaw) * t
+    }
+    for (const p of world.players) {
+      if (p.id !== this.id && !p.seat) {
+        blend(
+          p,
+          start.world.players.find((q) => q.id === p.id),
+          end.world.players.find((q) => q.id === p.id),
+        )
+      }
+    }
+    for (const car of world.cars) {
+      if (car.driver !== this.id) {
+        blend(
+          car,
+          start.world.cars.find((q) => q.id === car.id),
+          end.world.cars.find((q) => q.id === car.id),
+        )
+      }
+    }
+    return world
+  }
+}

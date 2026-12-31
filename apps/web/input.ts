@@ -1,0 +1,139 @@
+import { idle, type Input } from '../../packages/sim/index.ts'
+export const byId = (id: string) => document.getElementById(id)!
+export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
+
+export class Controls {
+  keys = new Set<string>()
+  yaw = 0
+  pitch = -0.08
+  orbit = 0
+  driving = false
+  side = 0
+  forward = 0
+  gas = false
+  brake = false
+  looking = false
+  reset() {
+    this.keys.clear()
+    this.side = this.forward = 0
+    this.gas = this.brake = this.looking = false
+    byId('stick').querySelector('i')!.style.transform = ''
+  }
+  sample(): Input {
+    if (document.hidden || document.querySelector('dialog')!.open) return { ...idle, yaw: this.yaw }
+    const down = (a: string, b: string) => Number(this.keys.has(a) || this.keys.has(b))
+    const forward = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')
+    const side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
+    return {
+      forward: forward || (this.driving ? Number(this.gas) - Number(this.brake) : this.forward),
+      side: side || this.side,
+      yaw: wrap(this.yaw),
+    }
+  }
+  constructor(action: () => void) {
+    const help = document.querySelector('dialog')!
+    const mobile = () => document.body.classList.add('mobile')
+    if (matchMedia('(pointer:coarse)').matches) mobile()
+    globalThis.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') mobile()
+    })
+    globalThis.addEventListener('keydown', (e) => {
+      if (help.open || e.metaKey || e.ctrlKey || e.altKey) return
+      if (!e.repeat && e.code === 'KeyE') action()
+      this.keys.add(e.code)
+    })
+    globalThis.addEventListener('keyup', (e) => this.keys.delete(e.code))
+    globalThis.addEventListener('blur', () => this.reset())
+    document.addEventListener('visibilitychange', () => this.reset())
+    byId('action').onclick = action
+    byId('resume').onclick = () => help.close()
+    byId('help').onclick = () => {
+      this.reset()
+      help.showModal()
+    }
+    const expand = byId('expand')
+    if (!document.fullscreenEnabled) expand.hidden = true
+    expand.onclick = () =>
+      document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen()
+    const drag = (
+      id: string,
+      move: (x: number, y: number, dx: number, dy: number) => void,
+      end: () => void,
+    ) => {
+      const el = byId(id)
+      let pointer: number | null = null,
+        x = 0,
+        y = 0
+      function track(e: PointerEvent) {
+        if (pointer !== e.pointerId) return
+        move(e.clientX, e.clientY, e.clientX - x, e.clientY - y)
+        x = e.clientX
+        y = e.clientY
+      }
+      el.onpointerdown = (e) => {
+        if (pointer !== null) return
+        pointer = e.pointerId
+        el.setPointerCapture(pointer)
+        x = e.clientX
+        y = e.clientY
+        track(e)
+      }
+      el.onpointermove = track
+      const release = (e: PointerEvent) => {
+        if (e.pointerId === pointer) {
+          pointer = null
+          end()
+        }
+      }
+      el.onpointerup = el.onlostpointercapture = el.onpointercancel = release
+      globalThis.addEventListener('blur', () => {
+        pointer = null
+        end()
+      })
+      document.addEventListener('visibilitychange', () => {
+        pointer = null
+        end()
+      })
+    }
+    drag(
+      'scene',
+      (_x, _y, dx, dy) => {
+        this.looking = true
+        if (this.driving) this.orbit = wrap(this.orbit - dx * 0.006)
+        else this.yaw = wrap(this.yaw - dx * 0.006)
+        this.pitch = Math.min(0.82, Math.max(-1.05, this.pitch - dy * 0.004))
+      },
+      () => (this.looking = false),
+    )
+    const stick = byId('stick')
+    const knob = stick.querySelector('i')!
+    drag(
+      'stick',
+      (x, y) => {
+        const rect = stick.getBoundingClientRect()
+        const dx = x - rect.left - rect.width / 2,
+          dy = this.driving ? 0 : y - rect.top - rect.height / 2
+        const length = Math.max(40, Math.hypot(dx, dy))
+        this.side = dx / length
+        this.forward = -dy / length
+        knob.style.transform = 'translate(' + this.side * 40 + 'px,' + -this.forward * 40 + 'px)'
+      },
+      () => {
+        this.side = this.forward = 0
+        knob.style.transform = ''
+      },
+    )
+    drag(
+      'gas',
+      () => (this.gas = true),
+      () => (this.gas = false),
+    )
+    drag(
+      'brake',
+      () => (this.brake = true),
+      () => (this.brake = false),
+    )
+  }
+}
