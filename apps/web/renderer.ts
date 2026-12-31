@@ -5,8 +5,8 @@ import { streetLights } from './lighting.ts'
 import { atmosphere, precipitation } from './sky.ts'
 import { districtMinutes } from './time.ts'
 import { skySettings } from './settings.ts'
-import { district } from './district.ts'
-import { automobile, resident } from './vehicles.ts'
+import { automobile } from './vehicles.ts'
+import { resident } from './resident.ts'
 import type { World } from '../../packages/sim/index.ts'
 import { fleet } from '../../world/quarter.ts'
 
@@ -17,6 +17,7 @@ function build(
     surface: HTMLCanvasElement | null,
     geometry: THREE.BufferGeometry,
     material: THREE.MeshPhongMaterial,
+    object: THREE.Mesh,
   ) => void,
 ) {
   const group = new THREE.Group()
@@ -43,12 +44,12 @@ function build(
       side: THREE.DoubleSide,
       vertexColors: true,
       map,
-      alphaTest: map?.image.width === 256 ? 0.43 : 0,
+
       specular: 0x090908,
       shininess: 9,
     })
-    configure?.(surface, geometry, material)
     const object = new THREE.Mesh(geometry, material)
+    configure?.(surface, geometry, material, object)
     object.castShadow = object.receiveShadow = true
     group.add(object)
   }
@@ -71,16 +72,41 @@ export async function renderer(canvas: HTMLCanvasElement) {
   gpu.shadowMap.enabled = true
   gpu.shadowMap.type = THREE.PCFShadowMap
   const settings = skySettings()
-  const block = district()
+  const target = new THREE.WebGLCubeRenderTarget(128)
+  const [vehicles, block] = await Promise.all([
+    Promise.all(fleet.map(async ({ id }) => [id, await automobile(id, target.texture)] as const)),
+    import('./district.ts').then(({ district }) => district()),
+  ])
+  const cars = new Map(vehicles)
   const lamps = streetLights(scene, block.fixtures)
   const windows: THREE.MeshPhongMaterial[] = []
   const ground: { surface: THREE.MeshPhongMaterial; normal: THREE.Texture; snow: THREE.Texture }[] = []
-  const streets = build(block.mesh, (surface, geometry, material) => {
-    if (!surface || surface === block.asphalt || surface === block.paving || surface === block.grass) {
-      lamps.illuminate(geometry, material, !surface)
-      if (surface && material.map) {
+  let street: THREE.Mesh | undefined
+  let roadSurface: THREE.MeshPhongMaterial | undefined
+  const probeRoad = new THREE.MeshBasicMaterial()
+  const streets = build(block.mesh, (surface, geometry, material, object) => {
+    if (surface && block.cutouts.has(surface)) material.alphaTest = 0.39
+    const isRoad = surface === block.street.asphalt
+    if (isRoad) {
+      street = object
+      roadSurface = material
+      material.envMap = target.texture
+      material.combine = THREE.MixOperation
+      material.specularMap = new THREE.CanvasTexture(block.street.pools)
+      material.specularMap.flipY = false
+      material.bumpMap = material.map
+    }
+    const floor =
+      isRoad ||
+      surface === block.soil ||
+      surface === block.asphalt ||
+      surface === block.paving ||
+      surface === block.grass
+    if (!surface || floor || block.porch.has(surface)) {
+      lamps.illuminate(geometry, material, !floor)
+      if (surface && floor && material.map) {
         const normal = material.map
-        const snow = new THREE.CanvasTexture(frost(surface, surface === block.asphalt))
+        const snow = new THREE.CanvasTexture(frost(surface, isRoad || surface === block.asphalt))
         snow.flipY = false
         snow.colorSpace = THREE.SRGBColorSpace
         snow.wrapS = snow.wrapT = THREE.RepeatWrapping
@@ -103,21 +129,12 @@ export async function renderer(canvas: HTMLCanvasElement) {
 
   // Keep the cars and nearby precipitation out of the reflection probe.
   const movable = new THREE.Group()
+  for (const car of cars.values()) movable.add(car.model)
   scene.add(movable)
-  const target = new THREE.WebGLCubeRenderTarget(128)
   const probe = new THREE.CubeCamera(0.2, 150, target)
   probe.position.set(26, 2, 3)
   sun.shadow.autoUpdate = false
   sun.shadow.needsUpdate = true
-  const cars = new Map(
-    await Promise.all(
-      fleet.map(async ({ id }) => {
-        const car = await automobile(id, target.texture)
-        movable.add(car.model)
-        return [id, car] as const
-      }),
-    ),
-  )
   const sky = atmosphere(scene, sun, ambient, settings)
   const particles = precipitation(movable)
   let reflectionTime = -1,
@@ -125,8 +142,7 @@ export async function renderer(canvas: HTMLCanvasElement) {
     nextProbe = 0
   let lastLevel = -1,
     lastWeather = ''
-  const template = build(resident())
-  const walkers = new Map<number, THREE.Group>()
+  const walkers = new Map<number, ReturnType<typeof resident>>()
   const resize = () => {
     const aspect = innerWidth / innerHeight
     gpu.setPixelRatio(Math.min(1.5, devicePixelRatio, 1600 / innerWidth))
@@ -137,14 +153,7 @@ export async function renderer(canvas: HTMLCanvasElement) {
   }
   resize()
   globalThis.addEventListener('resize', resize)
-  function place(node: THREE.Group, p: { x: number; z: number; yaw: number }) {
-    node.position.set(p.x, 0, p.z)
-    node.rotation.y = p.yaw
-  }
-  template.traverse((obj) => {
-    obj.castShadow = false
-  })
-  return (position: V, yaw: number, pitch: number, world: World, id: number) => {
+  return (position: V, yaw: number, pitch: number, world: World, id: number, showSelf: boolean) => {
     camera.position.set(...position)
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     const now = performance.now()
@@ -160,6 +169,15 @@ export async function renderer(canvas: HTMLCanvasElement) {
         surface.color.setScalar(rain ? 0.59 : 1)
         surface.specular.set(rain ? 0x839bb4 : 0x090908)
         surface.shininess = rain ? 36 : 9
+        if (surface === roadSurface) {
+          probeRoad.map = surface.map
+          probeRoad.color.setScalar((rain ? 0.53 : 0.9) * (1 - 0.9 * level))
+        }
+      }
+      if (roadSurface) {
+        roadSurface.reflectivity =
+          settings.weather === 'rain' ? 0.69 : settings.weather === 'snow' ? 0 : 0.038
+        roadSurface.bumpScale = settings.weather === 'snow' ? 0 : 0.004
       }
       lastLevel = level
       lastWeather = settings.weather
@@ -167,30 +185,33 @@ export async function renderer(canvas: HTMLCanvasElement) {
     // Refresh on changes, at most four times a second while dragging the slider.
     const quarter = Math.floor(minute / 15)
     if ((reflectionTime !== quarter || reflectionWeather !== settings.weather) && now >= nextProbe) {
+      // Show asphalt in car reflections without sampling the cube being written.
+      if (street) street.material = probeRoad
       movable.visible = false
       sky.mesh.position.copy(probe.position)
       probe.update(gpu, scene)
       movable.visible = true
+      if (street && roadSurface) street.material = roadSurface
       reflectionTime = quarter
       reflectionWeather = settings.weather
       nextProbe = now + 250
     }
     sky.mesh.position.copy(camera.position)
-    for (const car of world.cars) cars.get(car.id)!.move(car, level)
+    for (const car of world.cars) cars.get(car.id)!.move(car, level, now)
     for (const [key, person] of walkers)
-      if (!world.players.some((p) => p.id === key && !p.seat)) {
-        movable.remove(person)
+      if (!world.players.some((p) => p.id === key && !p.seat && (key !== id || showSelf))) {
+        movable.remove(person.model)
         walkers.delete(key)
       }
     for (const p of world.players) {
-      if (p.id === id || p.seat) continue
+      if ((p.id === id && !showSelf) || p.seat) continue
       let person = walkers.get(p.id)
       if (!person) {
-        person = template.clone()
-        movable.add(person)
+        person = resident(p, p.id === id)
+        movable.add(person.model)
         walkers.set(p.id, person)
       }
-      place(person, p)
+      person.move(p, now)
     }
     gpu.render(scene, camera)
   }

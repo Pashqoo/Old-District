@@ -105,9 +105,9 @@ test('stale input stops the car, disconnect releases seat, resume is unique and 
   assert.equal(r.world.cars[0].driver, null)
   const c = open(r, a.token)
   assert.equal(c.session.player.seat, null)
-  assert.equal(r.world.players.length, 1)
+  assert.equal(r.world.players.filter((p) => !p.bot).length, 1)
   wait(31)
-  assert.equal(r.world.players.length, 0)
+  assert.equal(r.world.players.filter((p) => !p.bot).length, 0)
   const errors: Packet[] = []
   const peer = { send: (m: Packet) => errors.push(m), close: () => {} }
   r.join(peer, { ...hello, token: a.token })
@@ -128,8 +128,8 @@ test('protocol rejects malformed packets, forged positions and invalid controls'
   const command = { kind: 'input', seq: 1, input: idle }
   assert.deepEqual(decode(JSON.stringify(command)), command)
 })
-test('the ring road supports a full lap in either car', () => {
-  for (const vehicle of ['vaz', 'zaz'] as const) {
+test('the ring road supports a full lap in all four models', () => {
+  for (const vehicle of ['vaz', 'zaz', 'zil', 'uaz'] as const) {
     const world = createWorld()
     const car = world.cars.find((c) => c.id === vehicle)!
     Object.assign(car, { x: 26, z: 0, yaw: 0 })

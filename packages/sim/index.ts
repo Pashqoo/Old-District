@@ -11,15 +11,36 @@ import {
 export const tickHz = 30
 export const step = 1 / tickHz
 export const interactionRange = 3.35
-export type Player = Point & { id: number; yaw: number; seat: Model | null }
-export type Car = Point & { id: Model; yaw: number; speed: number; steer: number; driver: number | null }
+export type Player = Point & {
+  id: number
+  yaw: number
+  seat: Model | null
+  bot?: 'home' | 'visit' | 'shop' | 'drive' | 'return'
+}
+export type Car = Point & {
+  id: Model
+  yaw: number
+  speed: number
+  steer: number
+  braking: boolean
+  driver: number | null
+}
 export type World = { players: Player[]; cars: Car[] }
-export type Input = { forward: number; side: number; yaw: number }
+export type Input = { forward: number; side: number; yaw: number; sprint?: boolean }
 export const idle: Input = { forward: 0, side: 0, yaw: 0 }
 export function createWorld(): World {
   return {
     players: [],
-    cars: fleet.map(({ id, x, z, yaw }) => ({ id, x, z, yaw, speed: 0, steer: 0, driver: null })),
+    cars: fleet.map(({ id, x, z, yaw }) => ({
+      id,
+      x,
+      z,
+      yaw,
+      speed: 0,
+      steer: 0,
+      braking: false,
+      driver: null,
+    })),
   }
 }
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -72,10 +93,18 @@ export function spawn(world: World, id: number) {
   throw Error('Spawn area full')
 }
 export function nearby(world: World, p: Player) {
-  return world.cars.find(
-    (car) =>
-      car.id === p.seat || (!p.seat && car.driver === null && distance(p, car) <= interactionRange),
-  )
+  if (p.seat) return world.cars.find((car) => car.id === p.seat)
+  let nearest: Car | undefined
+  let range = interactionRange
+  for (const car of world.cars) {
+    if (car.driver !== null) continue
+    const d = distance(p, car)
+    if (d <= range) {
+      nearest = car
+      range = d
+    }
+  }
+  return nearest
 }
 export type Outcome = 'ok' | 'busy' | 'distance' | 'moving' | 'blocked' | 'invalid'
 export function interact(world: World, p: Player, id: Model, enter: boolean, forced = false): Outcome {
@@ -95,12 +124,12 @@ export function interact(world: World, p: Player, id: Model, enter: boolean, for
     const { width, length } = spec(id)
     const c = Math.cos(car.yaw),
       s = Math.sin(car.yaw)
-    const positions = [
-      [-width / 2 - 0.65, 0],
-      [width / 2 + 0.65, 0],
-      [0, length / 2 + 0.65],
-      [0, -length / 2 - 0.65],
-    ]
+    const left = [-width / 2 - 0.65, 0]
+    const right = [width / 2 + 0.65, 0]
+    const rear = [0, length / 2 + 0.65]
+    const front = [0, -length / 2 - 0.65]
+    // Drivers approach the sidewalk from the passenger side whenever possible.
+    const positions = p.bot ? [right, rear, front, left] : [left, right, rear, front]
     const exit = positions
       .map(([x, z]) => ({ x: car.x + x * c + z * s, z: car.z - x * s + z * c }))
       .find((pos) => clear(world, personBox(pos), p.id))
@@ -110,6 +139,7 @@ export function interact(world: World, p: Player, id: Model, enter: boolean, for
     car.driver = null
     car.speed = 0
     car.steer = 0
+    car.braking = false
   }
   return 'ok'
 }
@@ -123,7 +153,7 @@ export function advance(world: World, p: Player, input: Input, brake = false) {
   if (!p.seat) {
     p.yaw = input.yaw
     if (!input.side && !input.forward) return
-    const k = (step * 3.6) / Math.max(1, Math.hypot(input.forward, input.side)),
+    const k = (step * (input.sprint ? 6.4 : 3.6)) / Math.max(1, Math.hypot(input.forward, input.side)),
       c = Math.cos(p.yaw),
       s = Math.sin(p.yaw)
     const x = p.x + (input.side * c - input.forward * s) * k,
@@ -136,6 +166,7 @@ export function advance(world: World, p: Player, input: Input, brake = false) {
   const m = spec(car.id)
   const power = brake ? 0 : input.forward
   const target = power * (power > 0 ? m.top : 4)
+  car.braking = brake || power * car.speed < 0
   const rate = brake ? 12 : power === 0 ? 2.5 : power * car.speed < 0 ? 10 : m.acceleration
   car.speed = approach(car.speed, target, rate * step)
   car.steer = approach(car.steer, brake ? 0 : input.side, step * 4)

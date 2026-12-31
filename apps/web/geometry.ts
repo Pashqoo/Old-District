@@ -3,7 +3,7 @@ export type Paint = string | HTMLCanvasElement
 export const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
 export class Mesh {
   batches = new Map<HTMLCanvasElement | null, number[]>()
-  quad(a: V, b: V, c: V, d: V, mat: Paint, u = 1, v = 1) {
+  quad(a: V, b: V, c: V, d: V, mat: Paint, u = 1, v = 1, startU = 0) {
     const texture = typeof mat === 'string' ? null : mat
     if (!this.batches.has(texture)) this.batches.set(texture, [])
     const data = this.batches.get(texture)!
@@ -11,12 +11,12 @@ export class Mesh {
     function vertex(p: V, s: number, t: number) {
       data.push(...p, ...color, s, t)
     }
-    vertex(a, 0, v)
+    vertex(a, startU, v)
     vertex(b, u, v)
     vertex(c, u, 0)
     vertex(c, u, 0)
-    vertex(d, 0, 0)
-    vertex(a, 0, v)
+    vertex(d, startU, 0)
+    vertex(a, startU, v)
   }
   box(x: number, y: number, z: number, w: number, h: number, d: number, mat: Paint) {
     const l = x - w / 2,

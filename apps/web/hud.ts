@@ -19,9 +19,9 @@ function drawMap(c: CanvasRenderingContext2D, p: Player, world: World) {
   for (const o of [...world.cars, ...world.players]) {
     if ('seat' in o && (o.id === p.id || o.seat)) continue
     if ('driver' in o && o.driver === p.id) continue
-    c.fillStyle = 'driver' in o ? '#ffd272' : '#95f6e5'
+    c.fillStyle = 'driver' in o ? '#ffd272' : o.bot ? '#dcd5c6' : '#95f6e5'
     c.beginPath()
-    c.arc(o.x, o.z, 1.35, 0, 7)
+    c.arc(o.x, o.z, 'bot' in o ? 0.82 : 1.35, 0, 7)
     c.fill()
   }
   c.translate(p.x, p.z)
@@ -49,7 +49,7 @@ export function hud(client: Client, now: number) {
   label(byId('status'), status)
   const live = !!world && !client.status
   byId('online').classList.toggle('live', live)
-  label(byId('online'), live ? 'В сети · ' + world.players.length : 'Подключение')
+  label(byId('online'), live ? 'В сети · ' + world.players.filter((p) => !p.bot).length : 'Подключение')
   if (!p || !world) return
   const active = nearby(world, p)
   byId('action').hidden = !active || !live

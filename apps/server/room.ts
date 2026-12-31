@@ -1,3 +1,4 @@
+import { population } from './residents.ts'
 import { randomUUID } from 'node:crypto'
 import {
   advance,
@@ -26,6 +27,7 @@ type Session = {
 }
 export class Room {
   world = createWorld()
+  private updateResidents = population(this.world)
   sessions = new Map<string, Session>()
   tick = 0
   next = 1
@@ -103,6 +105,7 @@ export class Room {
         advance(this.world, p, stale ? { ...s.input, forward: 0 } : s.input, age >= tickHz)
       }
     }
+    this.updateResidents()
     if (this.tick % (tickHz / snapshotHz) === 0) {
       for (const s of this.sessions.values()) {
         this.snapshot(s)

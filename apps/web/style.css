@@ -466,3 +466,57 @@ dialog p {
     min-height: 62px;
   }
 }
+
+.view-mode {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+.view-mode button {
+  font-size: 13px;
+  border-radius: 12px;
+  padding: 4px;
+}
+.view-mode [aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--ink);
+}
+@media (max-height: 490px) and (min-width: 620px) {
+  #settings {
+    width: 570px;
+    display: none;
+  }
+  #settings[open] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 20px;
+    align-items: center;
+  }
+  #settings .setting-row:first-child,
+  #settings p {
+    grid-column: span 2;
+  }
+  #settings h2 {
+    border: 0;
+    margin: 6px 0;
+    padding: 0;
+  }
+  #settings h2:first-of-type {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .view-mode button {
+    font-size: 12px;
+  }
+  .view-mode {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+  }
+  #settings h2:last-of-type {
+    grid-column: 1;
+    grid-row: 5;
+  }
+  .forecast {
+    grid-column: span 2;
+  }
+}

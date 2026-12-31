@@ -1,10 +1,25 @@
 # Автомобили
 
-Использованы локальные копии из проекта владельца. Авторы, ссылки и лицензия взяты из поля `asset.extras` исходных GLB и сохранены в подготовленных файлах.
+Для ВАЗ, ЗАЗ и ЗИЛ использованы локальные копии из проекта владельца. Авторы, ссылки и лицензия взяты из поля `asset.extras` исходных GLB и сохранены в подготовленных файлах.
 
 - [VAZ 2101](https://sketchfab.com/3d-models/vaz-2101-95d34f63b5b14e2197fd41383776e031) — [Javkal](https://sketchfab.com/Javkal), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Исходный файл `vaz_2101.glb` весил 896 572 байта, [vaz.glb](vaz.glb) весит 754 608 байт. Положение деталей зафиксировано по скелету, скелет удалён.
 - [Zaz](https://sketchfab.com/3d-models/zaz-0e8d8c14389c4a10b38a7a604f925d6b) — [blender aboba](https://sketchfab.com/faffdf), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Исходный файл весил 7 141 520 байт, [zaz.glb](zaz.glb) весит 1 538 188 байт. Удалены дубли и детали под днищем. Текстуры уменьшены до 1024 пикселей по длинной стороне или меньше и сохранены в WebP. В названиях материалов есть SnowdropEscape. Перед публичным распространением проверьте происхождение этих материалов отдельно.
+- [ZIL_130_lowpoly](https://sketchfab.com/3d-models/zil-130-lowpoly-0deb9810bebe4991a36dd5436feca4f5) — [T 150](https://sketchfab.com/babicevstasik), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Исходный файл `zil_130_lowpoly.glb` весил 5 845 728 байт, [zil.glb](zil.glb) весит 2 251 636 байт. Текстуры уменьшены до 512 пикселей по длинной стороне или меньше и сохранены в WebP. Колёса выделены в отдельные группы.
 
-Обе модели с текстурами адаптированы для Old District. Масштаб задан в метрах по длине из [описания машин](../world/quarter.ts), нос направлен вдоль −Z, центр основания находится в начале координат. Четыре дочерних узла WheelFrontLeft, WheelFrontRight, WheelRearLeft и WheelRearRight вращаются вокруг центра ступицы. Высота ступицы над землёй равна радиусу качения.
+- [УАЗ-452](uaz.glb) — оригинальная модель Old District, создана для игры по пропорциям реального микроавтобуса. Экспортирована сразу в GLB, 889 912 байт. У кузова и салона раздельные материалы, колёса закреплены на четырёх ступицах. Внешние модели и текстуры для УАЗа не использованы. Распространяется на условиях самого проекта.
+
+Все четыре модели подготовлены для Old District. Масштаб задан в метрах по длине из [описания машин](../world/quarter.ts), нос направлен вдоль −Z, центр основания находится в начале координат. Четыре дочерних узла WheelFrontLeft, WheelFrontRight, WheelRearLeft и WheelRearRight вращаются вокруг центра ступицы. Высота ступицы над землёй равна радиусу качения.
+
+[Клиент](../apps/web/vehicles.ts) создаёт дополнительные варианты окраски ВАЗ и ЗАЗ, а также знак такси на крыше ВАЗ. Для [служебных машин](../apps/web/service.ts) клиент меняет цвет кузова копии ВАЗ, рисует надписи и добавляет маячки к ВАЗ и УАЗ. [Окраска УАЗа](../apps/web/van.ts) и матовые стёкла скорой используют общую модель.
 
 При распространении сохраняйте авторство, ссылки на оригиналы, лицензию и указание на изменения. В игре эти сведения доступны через кнопку «?» в разделе управления.
+
+## Фототекстуры улиц
+
+Материалы [Poly Haven](https://polyhaven.com/license) под [CC0](https://creativecommons.org/publicdomain/zero/1.0/) разрешают изменение и распространение, включая поставку с игрой. Указание авторов добровольное. Источники — карты цвета Diffuse 1K в JPEG. В игру включены локальные копии WebP.
+
+- [Asphalt 04](https://polyhaven.com/a/asphalt_04) — Sergej Majboroda и Jenelle van Heerden. Асфальт, 880 083 → [51 402 байта](asphalt_04.webp), 512 × 512.
+- [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02) — Charlotte Baglioni. Плиты тротуара, 1 052 909 → [140 458 байт](concrete_pavement_02.webp), 768 × 768.
+- [Concrete Wall 006](https://polyhaven.com/a/concrete_wall_006) — Charlotte Baglioni и Dario Barresi. Фасады и ступени, 769 415 → [56 130 байт](concrete_wall_006.webp), 768 × 768.
+- [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) — Rob Tuytel. Осенний покров, 437 891 → [199 820 байт](forest_leaves_02.webp), 768 × 768.
+- [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) — Rob Tuytel. Створки гаражей, 395 923 → [6 764 байта](blue_metal_plate.webp), 512 × 512.

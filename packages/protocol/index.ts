@@ -1,6 +1,6 @@
 import { fleet, type Model } from '../../world/quarter.ts'
 import type { Input, Outcome, World } from '../sim/index.ts'
-export const version = 1
+export const version = 3
 export const snapshotHz = 15
 export type Command =
   | { kind: 'hello'; protocol: number; map: number; token: string }
@@ -33,6 +33,7 @@ export function decode(raw: string): Command | null {
     m.kind === 'input' &&
     axis(m.input?.forward) &&
     axis(m.input?.side) &&
+    (m.input.sprint === undefined || typeof m.input.sprint === 'boolean') &&
     Number.isFinite(m.input?.yaw) &&
     Math.abs(m.input.yaw) <= Math.PI + 0.001
   )

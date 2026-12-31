@@ -25,13 +25,18 @@ async function tab(width, height, touch = false) {
         probe.opens++
         const drop = mobile && !sessionStorage.getItem('district') && probe.opens === 1
         this.addEventListener('message', (e) => {
-          if (drop && JSON.parse(e.data).kind === 'snapshot') e.stopImmediatePropagation()
+          const message = JSON.parse(e.data)
+          if (message.kind === 'snapshot') {
+            if (drop) e.stopImmediatePropagation()
+            else probe.residents = message.world.players.filter((p) => p.bot).map((p) => p.id)
+          }
         })
       }
       send(raw) {
         const m = JSON.parse(raw)
         if (m.kind === 'action') probe.actions++
         if (m.kind === 'input') {
+          probe.running ||= m.input.sprint && m.input.forward > 0.5
           probe.forward ||= m.input.forward > 0.5
           probe.turn ||= Math.abs(m.input.yaw) > 0.05
         }
@@ -42,8 +47,20 @@ async function tab(width, height, touch = false) {
   await page.addInitScript(() => {
     Date.now = () => Date.parse('2026-03-01T09:00:00Z')
   })
+  let missingPavement = false
+  if (touch) {
+    await page.route(
+      '**/concrete_pavement_02*.webp',
+      (route) => {
+        missingPavement = true
+        return route.abort('failed')
+      },
+      { times: 1 },
+    )
+  }
   await page.goto(url)
   await page.locator('#online.live').waitFor()
+  if (touch) assert.ok(missingPavement)
   return page
 }
 try {
@@ -58,13 +75,21 @@ try {
     headless: true,
   })
   const pc = await tab(1280, 760)
+  const textures = await pc.evaluate(() =>
+    performance
+      .getEntriesByType('resource')
+      .filter((r) => r.name.endsWith('.webp'))
+      .map((r) => [r.contentType, r.encodedBodySize]),
+  )
+  assert.equal(textures.length, 5)
+  assert.ok(textures.every(([type, bytes]) => type === 'image/webp' && bytes > 0))
   const models = await pc.evaluate(() =>
     performance
       .getEntriesByType('resource')
       .filter((r) => r.name.endsWith('.glb'))
       .map((r) => r.encodedBodySize),
   )
-  assert.equal(models.length, 2)
+  assert.equal(models.length, 4)
   assert.ok(models.every((size) => size > 0))
   const timing = await pc.evaluate(async () => {
     const delta = []
@@ -82,6 +107,12 @@ try {
   await pc.screenshot({ path: 'test-results/courtyard.png' })
   await pc.getByRole('button', { name: 'Настройки', exact: true }).click()
   assert.equal(await pc.locator('#local-time').textContent(), '12:00')
+  await pc.locator('#third').click()
+  assert.equal(await pc.locator('#third').getAttribute('aria-pressed'), 'true')
+  await pc.keyboard.press('Escape')
+  await pc.waitForTimeout(300)
+  await pc.screenshot({ path: 'test-results/third-person.png' })
+  await pc.locator('#options').click()
   await pc.locator('#shift').fill('720')
   await pc.keyboard.press('e')
   assert.equal(await pc.evaluate(() => window.probe.actions), 0)
@@ -95,11 +126,15 @@ try {
   const phone = await tab(844, 390, true)
   await phone.locator('#options').tap()
   assert.equal(await phone.locator('#local-time').textContent(), '12:00')
+  await phone.locator('#third').tap()
   await phone.locator('#snow').tap()
   await phone.locator('#shift').fill('-180')
   await phone.screenshot({ path: 'test-results/weather-phone.png' })
   await phone.locator('#close-settings').tap()
   await pc.getByText('В сети · 2').waitFor()
+  const bots = await pc.evaluate(() => window.probe.residents)
+  assert.equal(bots.length, 6)
+  assert.deepEqual(await phone.evaluate(() => window.probe.residents), bots)
   const cdp = await phone.context().newCDPSession(phone)
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
   await touch('touchStart', [
@@ -118,7 +153,10 @@ try {
   await touch('touchEnd', [])
   assert.equal(await phone.evaluate(() => window.probe.opens >= 2), true)
   await phone.screenshot({ path: 'test-results/phone.png' })
+  await pc.keyboard.down('Shift')
   await pc.keyboard.down('w')
+  await pc.waitForFunction(() => window.probe.running)
+  await pc.keyboard.up('Shift')
   await pc.getByText('Сесть · ВАЗ').waitFor()
   await pc.keyboard.up('w')
   await pc.locator('#action').evaluate((el) => {
@@ -137,9 +175,8 @@ try {
   await pc.keyboard.press('e')
   await pc.getByText('Сесть · ВАЗ').waitFor()
   const stick = await phone.locator('#stick').boundingBox()
-  await touch('touchStart', [
-    { x: stick.x + stick.width / 2 - 9, y: stick.y + stick.height / 2 - 40, id: 1 },
-  ])
+  await touch('touchStart', [{ x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 - 40, id: 1 }])
+  await phone.waitForFunction(() => window.probe.running)
   await phone.getByText('Сесть · ЗАЗ').waitFor()
   await touch('touchEnd', [])
   await phone.locator('#action').tap()
@@ -156,6 +193,7 @@ try {
   assert.equal(await phone.evaluate(() => sessionStorage.getItem('district')), token)
   assert.equal(await pc.getByText('В сети · 2').isVisible(), true)
   await phone.locator('#options').tap()
+  assert.equal(await phone.locator('#third').getAttribute('aria-pressed'), 'true')
   assert.equal(await phone.locator('#snow').getAttribute('aria-pressed'), 'true')
   assert.equal(await phone.locator('#local-time').textContent(), '09:00')
   await phone.locator('#realtime').tap()

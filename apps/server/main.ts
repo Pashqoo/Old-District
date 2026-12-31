@@ -65,9 +65,11 @@ async function clientHandler(): Promise<RequestListener> {
       body: await readFile('dist' + path),
       type: file.endsWith('.glb')
         ? 'model/gltf-binary'
-        : file.endsWith('.css')
-          ? 'text/css'
-          : 'text/javascript',
+        : file.endsWith('.webp')
+          ? 'image/webp'
+          : file.endsWith('.css')
+            ? 'text/css'
+            : 'text/javascript',
     })
   }
   return (req, res) => {

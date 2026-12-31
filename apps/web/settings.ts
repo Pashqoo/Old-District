@@ -58,3 +58,31 @@ export function skySettings() {
   byId('options').addEventListener('click', display)
   return state
 }
+
+export function cameraSetting() {
+  const key = 'district.camera.v1'
+  let third = false
+  try {
+    third = localStorage.getItem(key) === 'third'
+  } catch {
+    /* Storage unavailable. */
+  }
+  const modes = [byId('first'), byId('third')]
+  function display() {
+    modes.forEach((button) =>
+      button.setAttribute('aria-pressed', String((button.id === 'third') === third)),
+    )
+  }
+  for (const button of modes)
+    button.onclick = () => {
+      third = button.id === 'third'
+      display()
+      try {
+        localStorage.setItem(key, button.id)
+      } catch {
+        /* Keep the current view for this tab. */
+      }
+    }
+  display()
+  return () => third
+}

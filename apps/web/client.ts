@@ -229,8 +229,8 @@ export class Client {
       if (p.id !== this.id && !p.seat) {
         blend(
           p,
-          start.world.players.find((q) => q.id === p.id),
-          end.world.players.find((q) => q.id === p.id),
+          start.world.players.find((q) => q.id === p.id && !q.seat),
+          end.world.players.find((q) => q.id === p.id && !q.seat),
         )
       }
     }

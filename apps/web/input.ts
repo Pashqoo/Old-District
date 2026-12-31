@@ -27,6 +27,11 @@ export class Controls {
     return {
       forward: forward || (this.driving ? Number(this.gas) - Number(this.brake) : this.forward),
       side: side || this.side,
+      sprint:
+        !this.driving &&
+        (this.keys.has('ShiftLeft') ||
+          this.keys.has('ShiftRight') ||
+          Math.hypot(this.side, this.forward) > 0.96),
       yaw: wrap(this.yaw),
     }
   }

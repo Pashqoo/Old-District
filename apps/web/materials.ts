@@ -11,67 +11,41 @@ export function paint(w: number, h: number, draw: (ctx: CanvasRenderingContext2D
   draw(canvas.getContext('2d')!)
   return canvas
 }
-export function surface(kind: 'road' | 'concrete' | 'grass' | 'brick' | 'paving') {
+export async function photograph(url: string, size: number, fallback: string, tint?: string) {
+  const img = new Image()
+  img.src = url
+  try {
+    await img.decode()
+  } catch {
+    // Preserve the canvas size and UV layout when one optional texture is unavailable.
+    console.warn('Using solid surface for missing district texture', url)
+    return paint(size, size, (c) => {
+      c.fillStyle = fallback
+      c.fillRect(0, 0, size, size)
+    })
+  }
+  return paint(size, size, (c) => {
+    c.drawImage(img, 0, 0, size, size)
+    if (tint) {
+      c.fillStyle = tint
+      c.fillRect(0, 0, size, size)
+    }
+  })
+}
+export function brickwork() {
   const rand = random(132)
   return paint(512, 512, (c) => {
-    c.fillStyle = {
-      road: '#646365',
-      concrete: '#b6ad98',
-      grass: '#7e8644',
-      brick: '#af7957',
-      paving: '#a69f91',
-    }[kind]
+    c.fillStyle = '#af7957'
     c.fillRect(0, 0, 512, 512)
-    const size = kind === 'paving' ? 64 : 16
-    if (kind === 'paving' || kind === 'brick') {
+    for (let y = 0; y < 512; y += 16) {
       c.fillStyle = '#322e2566'
-      for (let y = 0; y < 512; y += size) {
-        c.fillRect(0, y, 512, 1.8)
-        for (let x = -size; x < 512; x += 2 * size) {
-          const x0 = x + ((y / size) % 2) * size
-          c.fillStyle = '#322e2555'
-          c.fillRect(x0, y, 1.6, size)
-          c.fillStyle = rand() < 0.5 ? '#fff1' : '#0001'
-          c.fillRect(x0, y, size * 2, size)
-        }
-      }
-    }
-    for (let i = 0; i < 1100; i++) {
-      const x = rand() * 512,
-        y = rand() * 512,
-        r = rand() * 50
-      const g = c.createRadialGradient(x, y, 0, x, y, r)
-      g.addColorStop(0, rand() < 0.5 ? '#28160418' : '#ffefd512')
-      g.addColorStop(1, '#0000')
-      c.fillStyle = g
-      c.fillRect(x - r, y - r, 2 * r, 2 * r)
-    }
-    const pixels = c.getImageData(0, 0, 512, 512)
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const grain = (rand() - 0.5) * (kind === 'road' || kind === 'grass' ? 65 : 32)
-      for (let j = 0; j < 3; j++) pixels.data[i + j] += grain
-    }
-    c.putImageData(pixels, 0, 0)
-    if (kind === 'road') {
-      for (let i = 0; i < 4; i++) {
-        c.strokeStyle = '#2825268c'
-        c.lineWidth = 1 + rand()
-        let x = rand() * 512,
-          y = rand() * 512
-        c.beginPath()
-        c.moveTo(x, y)
-        for (let j = 0; j < 18; j++) {
-          x += rand() * 14 - 6
-          y += rand() * 7
-          c.lineTo(x, y)
-        }
-        c.stroke()
-      }
-    }
-    if (kind === 'grass') {
-      for (let i = 0; i < 3000; i++) {
-        c.fillStyle = rand() < 0.5 ? '#d9cd6d75' : '#3238197a'
-        c.fillRect(rand() * 512, rand() * 512, 1, 6 * rand())
+      c.fillRect(0, y, 512, 1.8)
+      for (let x = -16; x < 512; x += 32) {
+        const x0 = x + ((y / 16) % 2) * 16
+        c.fillStyle = '#322e2555'
+        c.fillRect(x0, y, 1.6, 16)
+        c.fillStyle = rand() < 0.5 ? '#fff1' : '#0001'
+        c.fillRect(x0, y, 32, 16)
       }
     }
   })

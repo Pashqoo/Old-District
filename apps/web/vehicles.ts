@@ -1,13 +1,44 @@
 import * as THREE from 'three'
-import { Mesh } from './geometry.ts'
+import { chrome, registration } from './trim.ts'
+import { vanFinish } from './van.ts'
 import { spec, steeringAngle, type Car } from '../../packages/sim/index.ts'
-import type { Model } from '../../world/quarter.ts'
-import { headlights } from './lighting.ts'
+import { pavement, sidewalkHeight, type Model } from '../../world/quarter.ts'
+import { markings, vazPaint } from './service.ts'
+import { vehicleLights } from './lighting.ts'
 import { paint } from './materials.ts'
 import vaz from '../../assets/vaz.glb?url'
 import zaz from '../../assets/zaz.glb?url'
-
-const sources = { vaz, zaz }
+import zil from '../../assets/zil.glb?url'
+import uaz from '../../assets/uaz.glb?url'
+const sources = { vaz, zaz, zil, uaz }
+const models = new Map<string, Promise<THREE.Group>>()
+async function load(id: Model) {
+  const key = spec(id).model
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  if (!models.has(key))
+    models.set(
+      key,
+      new GLTFLoader().loadAsync(sources[key]).then((g) => g.scene),
+    )
+  const model = (await models.get(key)!).clone()
+  if (id === 'taxi') {
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(0.61, 0.15, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xf9ad33 }),
+    )
+    sign.position.y = 1.42
+    model.add(sign)
+    for (let i = -2; i <= 2; i++) {
+      const mark = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.06, 0.245),
+        new THREE.MeshStandardMaterial({ color: 0x161b18 }),
+      )
+      mark.position.set(i * 0.07, 1.42 + (i % 2 === 0 ? 0.03 : -0.03), 0)
+      model.add(mark)
+    }
+  }
+  return model
+}
 
 function contactShadow(id: Model) {
   const { width, length } = spec(id)
@@ -29,49 +60,53 @@ function contactShadow(id: Model) {
 }
 
 export async function automobile(id: Model, reflection: THREE.CubeTexture) {
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
-  const { scene: model } = await new GLTFLoader().loadAsync(sources[id])
+  const model = await load(id)
   model.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return
     node.receiveShadow = true
+    if (spec(id).model === 'uaz') node.material = vanFinish(node.material, id === 'ambulance')
+    if (id === 'blue' && node.material.name.includes('color_01')) {
+      node.material = node.material.clone()
+      node.material.color.set(0x5694a2)
+    }
+    if (
+      (id === 'vaz' || id === 'militia' || id === 'taxi') &&
+      node.material.name === 'kopeika' &&
+      !node.name.startsWith('Wheel')
+    ) {
+      node.material = vazPaint(node.material, id)
+    }
     const material = node.material
     if (material instanceof THREE.MeshStandardMaterial) {
       material.envMap = reflection
-      material.envMapIntensity = 0.7
+      material.envMapIntensity = material.name.toLowerCase().includes('glass') ? 1.65 : 0.82
+      if (material.name === 'Cabina' || material.name.includes('color_01')) {
+        material.roughness = 0.39
+        material.metalness = 0.26
+      }
       if (material.transparent) material.depthWrite = false
     }
   })
+  if (id === 'ambulance' || id === 'militia') markings(model, id)
+  if (spec(id).model === 'vaz') chrome(model, reflection)
+  registration(model, id)
   model.add(contactShadow(id))
   const wheels = model.children.filter((node) => node.name.startsWith('Wheel'))
-  const lights = headlights(id, model)
+  const lights = vehicleLights(id, model)
   let placed = false
-  function move(car: Car, night: number) {
-    lights(car, night)
+  function move(car: Car, night: number, now: number) {
+    lights(car, night, now)
     const dx = car.x - model.position.x,
       dz = car.z - model.position.z
     const travel = placed && Math.hypot(dx, dz) < 2 ? -dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw) : 0
     for (const wheel of wheels) {
-      // The hub height equals the rolling radius in both prepared models.
+      // The hub height equals the rolling radius in all models.
       const turn = wheel.position.z < 0 ? -steeringAngle(car) : 0
       wheel.rotation.set(wheel.rotation.x - travel / wheel.position.y, turn, 0, 'YXZ')
     }
     placed = true
-    model.position.set(car.x, 0, car.z)
+    model.position.set(car.x, pavement(car) ? sidewalkHeight : 0, car.z)
     model.rotation.y = car.yaw
   }
   return { model, move }
-}
-export function resident() {
-  const mesh = new Mesh()
-  for (const s of [-1, 1]) {
-    mesh.box(s * 0.114, 0.45, 0, 0.18, 0.84, 0.225, '#303743')
-    mesh.box(s * 0.114, 0.073, -0.044, 0.202, 0.143, 0.31, '#282421')
-    mesh.rod([s * 0.245, 1.38, 0], [s * 0.31, 0.81, -0.04], 0.097, '#32445b')
-    mesh.box(s * 0.31, 0.793, -0.04, 0.129, 0.15, 0.13, '#dc9f72')
-  }
-  mesh.box(0, 1.12, 0, 0.465, 0.68, 0.312, '#40526b')
-  mesh.box(0, 1.62, 0, 0.3, 0.34, 0.3, '#dca378')
-  mesh.box(0, 1.79, 0, 0.34, 0.13, 0.348, '#443735')
-  mesh.box(0, 1.71, -0.205, 0.34, 0.04, 0.14, '#443735')
-  return mesh
 }
