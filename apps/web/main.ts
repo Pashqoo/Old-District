@@ -1,11 +1,12 @@
+import { askName } from './players.ts'
 import { Client } from './client.ts'
 import { byId, wrap } from './input.ts'
 import { hud } from './hud.ts'
 import { renderer } from './renderer.ts'
 import { cameraSetting } from './settings.ts'
-import { obstacles, pavement, sidewalkHeight } from '../../world/quarter.ts'
+import { launcher, showDuration, obstacles, pavement, sidewalkHeight } from '../../world/quarter.ts'
 import type { V } from './geometry.ts'
-import { carBox, spec, type Car, type Player } from '../../packages/sim/index.ts'
+import { createWorld, carBox, spec, type Car, type Player } from '../../packages/sim/index.ts'
 
 // Clip the actual camera arm, including lateral motion during a change of seat.
 function clipOffset(p: Player, offset: V, cars: Car[]) {
@@ -35,11 +36,16 @@ function clipOffset(p: Player, offset: V, cars: Car[]) {
 
 const canvas = byId('scene') as HTMLCanvasElement
 async function start() {
-  const render = await renderer(canvas)
-  const thirdPerson = cameraSetting()
   const client = new Client()
+  const name = askName()
+  const render = await renderer(canvas, client.sky.state)
+  const thirdPerson = cameraSetting()
+  render([26, 2.4, 11], 0.42, -0.07, createWorld(), 0, false)
+  client.name = await name
   client.connect()
   let offset: V | undefined, previousFocus: Player | undefined
+  let following = false
+  let previousShow: number | undefined
   let yaw = 0,
     previous = 0,
     nextHud = 0
@@ -58,6 +64,7 @@ async function start() {
       if (!c.looking) c.orbit *= Math.exp(-dt * 3)
       const angle = p.seat ? p.yaw + c.orbit : c.yaw
       yaw += wrap(angle - yaw) * (p.seat ? 1 - Math.exp(-dt * 9) : 1)
+      client.audio.update(now, world, p, yaw, client.sky.state, !client.status)
       const backX = Math.sin(yaw),
         backZ = Math.cos(yaw)
       const third = !p.seat && thirdPerson()
@@ -84,7 +91,26 @@ async function start() {
             : 1.64)
       offset[1] += (height - offset[1]) * alpha
       const camera: V = [p.x + offset[0], offset[1], p.z + offset[2]]
-      render(camera, yaw, c.pitch - (p.seat ? 0.15 : third ? 0.245 : 0), world, p.id, third && arm > 0.65)
+      const age = world.show?.age ?? -1
+      if (world.show?.startTick !== previousShow) {
+        previousShow = world.show?.startTick
+        following = world.show?.by === p.id && age < 0.6
+      }
+      if (client.status || world.show?.by !== p.id) following = false
+      if (following) {
+        const input = c.sample()
+        if (c.looking || p.seat || input.forward || input.side) following = false
+      }
+      let viewYaw = yaw
+      let pitch = c.pitch - (p.seat ? 0.15 : third ? 0.245 : 0)
+      if (following) {
+        const blend = Math.max(0, Math.min(1, age / 1.1, (showDuration - age) / 0.85))
+        const lift = blend * blend * (3 - 2 * blend)
+        viewYaw += wrap(Math.atan2(camera[0] - launcher.x, camera[2] - launcher.z) - yaw) * lift
+        pitch +=
+          (Math.atan2(19, Math.hypot(camera[0] - launcher.x, camera[2] - launcher.z)) - pitch) * lift
+      }
+      render(camera, viewYaw, pitch, world, p.id, third && arm > 0.65)
     }
     requestAnimationFrame(frame)
   }
@@ -97,6 +123,7 @@ canvas.addEventListener('webglcontextlost', (event) => {
 })
 canvas.addEventListener('webglcontextrestored', () => location.reload())
 start().catch((error) => {
+  ;(byId('entry') as HTMLDialogElement).close()
   byId('status').textContent =
     'Не удалось загрузить квартал. Обновите страницу и проверьте поддержку WebGL 2.'
   console.error(error)

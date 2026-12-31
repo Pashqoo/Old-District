@@ -1,4 +1,4 @@
-export const version = 4
+export const version = 6
 export const limit = 34
 export const road = 26
 export const roadWidth = 10
@@ -31,6 +31,20 @@ function vehicle<Id extends string>(
 ) {
   return { id, model, x, z, yaw, ...models[model] }
 }
+export const curb = road + roadWidth / 2
+const bayDepth = 5.6
+export const parking = {
+  approach: 13,
+  left: 16,
+  right: 28,
+  width: 3,
+  depth: bayDepth,
+  center: curb + bayDepth / 2,
+}
+export const northEdge = limit + parking.depth
+export const launcher = { x: 19.45, z: -1.85, w: 0.87, d: 0.87 }
+export const salvo = { charges: 5, interval: 1.28, flight: 1.35, fade: 2.55 }
+export const showDuration = (salvo.charges - 1) * salvo.interval + salvo.flight + salvo.fade
 export const fleet = [
   vehicle('vaz', 'vaz', 29, 4, 0),
   vehicle('zaz', 'zaz', 22.8, -5, Math.PI),
@@ -39,13 +53,17 @@ export const fleet = [
   vehicle('taxi', 'vaz', -10, 29.5, -Math.PI / 2),
   vehicle('blue', 'zaz', 9, -30, Math.PI / 2),
   { ...vehicle('ambulance', 'uaz', 29.75, -24, Math.PI), title: 'Скорая помощь' },
-  { ...vehicle('militia', 'vaz', 17.6, -29.72, -Math.PI / 2), title: 'Милиция' },
+  {
+    ...vehicle('militia', 'vaz', parking.left + parking.width / 2, -parking.center, Math.PI),
+    title: 'Милиция',
+  },
 ] as const
 export type Model = (typeof fleet)[number]['id']
 
-export const curb = road + roadWidth / 2
 export const sidewalkHeight = 0.12
 export function pavement(p: Point) {
+  if (p.x >= parking.left && p.x <= parking.right && p.z <= -curb && p.z >= -curb - parking.depth)
+    return false
   const edge = Math.max(Math.abs(p.x), Math.abs(p.z))
   return edge >= curb || edge <= road - roadWidth / 2
 }
@@ -68,7 +86,15 @@ export const blocks: Rect[] = [
   { x: 20, z: -59, w: 50, d: 11 },
   { x: 62, z: 0, w: 13, d: 68 },
 ]
-export const market = { x: 24, z: -39, w: 20, d: 9 }
+export const market = { x: 24, z: -39 - parking.depth, w: 20, d: 9 }
+export const magnit = { x: -7.85, z: -1.05, w: 2.3, d: 9.2 }
+export const forecourt = { x: -5.6, z: -1.1, w: 2.6, d: 13.2 }
+export const fir = { x: 0, z: 0, w: 5.5, d: 5.5 }
+export const bin = { x: market.x + 3.85, z: market.z + market.d / 2 + 0.79, w: 0.52, d: 0.52 }
+export const smokers = [
+  { x: bin.x - 0.91, z: bin.z + 0.09, yaw: -1.94 },
+  { x: bin.x + 0.95, z: bin.z + 0.17, yaw: 2.1 },
+]
 export const garages = Array.from({ length: 5 }, (_, i) => ({ x: -5 + i * 4, z: -15, w: 3.98, d: 6 }))
 export const lawns: Rect[] = [
   { x: 0, z: 0, w: 14, d: 15 },
@@ -99,10 +125,10 @@ export const trees = [
   [14, -7],
   [17, -13],
   [6, -10],
-  [-6, -6],
-  [-5, 4],
-  [4, 6],
-  [1, -5],
+  [-3.3, -6],
+  [-3.3, 5],
+  [3.2, 7.3],
+  [3.7, -7.1],
   [33, 12],
   [33.3, 1],
   [33, -10],
@@ -130,6 +156,10 @@ export const trees = [
 export const obstacles: Rect[] = [
   ...blocks,
   market,
+  magnit,
+  bin,
+  fir,
+  launcher,
   ...garages,
   courtyard.swings,
   courtyard.sandpit,

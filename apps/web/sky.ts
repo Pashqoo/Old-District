@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { paint, random } from './materials.ts'
-import { daylight, type Settings } from './time.ts'
+import { daylight } from './time.ts'
+import type { Sky, Weather } from '../../packages/protocol/sky.ts'
 
 const climate = {
   sunny: { horizon: 0xffe6ce, top: 0x468dca, haze: 0.011, cover: 0, sun: 1, ambient: 1.9 },
@@ -69,7 +70,7 @@ export function atmosphere(
   scene: THREE.Scene,
   sun: THREE.DirectionalLight,
   ambient: THREE.HemisphereLight,
-  settings: Settings,
+  settings: Sky,
 ) {
   const { mesh, uniforms: u } = skydome()
   const fog = new THREE.FogExp2(0, 0.012)
@@ -152,7 +153,7 @@ export function precipitation(scene: THREE.Object3D) {
     object.frustumCulled = false
     scene.add(object)
   }
-  return (camera: THREE.Camera, weather: Settings['weather'], now: number) => {
+  return (camera: THREE.Camera, weather: Weather, now: number) => {
     rain.visible = weather === 'rain'
     snow.visible = weather === 'snow'
     if (!rain.visible && !snow.visible) return

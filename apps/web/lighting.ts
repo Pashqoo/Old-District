@@ -4,6 +4,9 @@ import type { V } from './geometry.ts'
 import { spec, type Car } from '../../packages/sim/index.ts'
 import {
   benches,
+  bin,
+  fir,
+  magnit,
   blocks,
   trees,
   curb,
@@ -83,12 +86,14 @@ export function streetLights(scene: THREE.Scene, fixtures: V[]) {
         c.fillRect(-1, -1, 2, 2)
         c.restore()
       }
+      spot(fir.x, fir.z, 4, 4)
+      spot(bin.x, bin.z, 0.65, 0.65)
       for (const p of trees) spot(p.x, p.z, 1.38, 1.38)
       for (const p of benches) spot(p.x, p.z, 0.98, 1.9)
       for (const p of lamps) spot(p.x, p.z, 0.59, 0.59)
       for (const p of [courtyard.swings, courtyard.climbingFrame, courtyard.sandpit])
         spot(p.x, p.z, p.w, p.d)
-      for (const p of [...blocks, ...garages]) {
+      for (const p of [...blocks, ...garages, magnit]) {
         for (let i = 1; i <= 16; i++) {
           c.fillStyle = '#00000012'
           c.fillRect(p.x - p.w / 2 - i * 0.13, p.z - p.d / 2 - i * 0.13, p.w + i * 0.26, p.d + i * 0.26)

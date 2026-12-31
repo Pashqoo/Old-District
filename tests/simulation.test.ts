@@ -12,8 +12,9 @@ import {
   spawn,
   tickHz,
 } from '../packages/sim/index.ts'
+import { frameBytes, headerBytes, hearingRange } from '../packages/protocol/voice.ts'
 import { version as map } from '../world/quarter.ts'
-const hello = { kind: 'hello', protocol: version, map, token: '' } as const
+const hello = { kind: 'hello', protocol: version, map, token: '', name: 'Иван' } as const
 function open(room: Room, token = '') {
   const messages: Packet[] = []
   const peer: Peer = {
@@ -160,4 +161,87 @@ test('the ring road supports a full lap in all four models', () => {
       assert.ok(ticks < 400, vehicle + ' failed to reach ' + [x, z] + ' from ' + [p.x, p.z])
     }
   }
+})
+
+test('room sky follows the latest change per setting across joins and reconnects', () => {
+  const room = new Room()
+  const a = open(room),
+    b = open(room)
+  const sky = (client: ReturnType<typeof open>) => {
+    const packet = client.messages.at(-1)
+    assert.ok(packet?.kind === 'snapshot')
+    return packet.sky
+  }
+  room.receive(a.session, a.peer, { kind: 'time', shift: 60, seq: 1 })
+  room.receive(b.session, b.peer, { kind: 'weather', weather: 'rain', seq: 1 })
+  room.receive(a.session, a.peer, { kind: 'weather', weather: 'snow', seq: 2 })
+  room.receive(a.session, a.peer, { kind: 'weather', weather: 'sunny', seq: 2 })
+  room.update()
+  room.update()
+  assert.deepEqual(sky(a), sky(b))
+  assert.equal(sky(a).weather, 'snow')
+  assert.equal(sky(a).shift, 60)
+  const late = open(room)
+  assert.equal(sky(late).weather, 'snow')
+  room.receive(late.session, late.peer, { kind: 'time', shift: -120, seq: 1 })
+  const restored = open(room, a.token)
+  assert.equal(sky(restored).shift, -120)
+  room.receive(a.session, a.peer, { kind: 'time', shift: 30, seq: 99 })
+  room.receive(restored.session, restored.peer, { kind: 'weather', weather: 'cloudy', seq: 1 })
+  room.update()
+  room.update()
+  assert.equal(sky(b).shift, -120)
+  assert.equal(sky(b).weather, 'cloudy')
+  assert.equal(sky(open(new Room())).weather, 'sunny')
+})
+test('voice reaches only nearby listeners, with attenuation and no echo or stale sender', () => {
+  const room = new Room()
+  const a = open(room),
+    b = open(room),
+    c = open(room)
+  const audio: Uint8Array[] = []
+  a.peer.voice = () => assert.fail('echo')
+  b.peer.voice = (frame) => audio.push(frame)
+  c.peer.voice = () => assert.fail('outside hearing range')
+  Object.assign(a.session.player, { x: 0, z: 0 })
+  Object.assign(b.session.player, { x: hearingRange / 2, z: 0 })
+  Object.assign(c.session.player, { x: 0, z: hearingRange })
+  const frame = new Uint8Array(frameBytes).fill(24)
+  room.voice(a.session, a.peer, frame.subarray(1))
+  assert.equal(audio.length, 0)
+  room.voice(a.session, a.peer, frame)
+  assert.equal(audio.length, 1)
+  const header = new DataView(audio[0].buffer)
+  assert.equal(header.getUint32(0), a.session.player.id)
+  assert.equal(header.getFloat32(4), 0.5)
+  assert.deepEqual(audio[0].subarray(headerBytes), frame)
+  b.session.player.x = hearingRange + 1
+  room.voice(a.session, a.peer, frame)
+  b.session.player.x = 1
+  open(room, a.token)
+  room.voice(a.session, a.peer, frame)
+  assert.equal(audio.length, 1)
+})
+test('roster drops disconnected peers immediately and ignores a replaced socket closing', () => {
+  const r = new Room()
+  const a = open(r),
+    b = open(r)
+  const online = () => {
+    r.snapshot(a.session)
+    const packet = a.messages.at(-1)
+    assert.ok(packet?.kind === 'snapshot')
+    return packet.world.players.filter((p) => !p.bot && !p.offline).map((p) => p.id)
+  }
+  assert.deepEqual(online(), [1, 2])
+  r.leave(b.session, b.peer)
+  assert.deepEqual(online(), [1])
+  const resumed = open(r, b.token)
+  r.leave(b.session, b.peer)
+  assert.deepEqual(online(), [1, 2])
+  for (let i = 1; i <= tickHz * 5; i++) {
+    r.receive(a.session, a.peer, { kind: 'input', seq: i, input: idle })
+    r.update()
+  }
+  assert.equal(resumed.session.peer, null)
+  assert.deepEqual(online(), [1])
 })

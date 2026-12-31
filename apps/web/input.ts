@@ -12,11 +12,16 @@ export class Controls {
   forward = 0
   gas = false
   brake = false
-  looking = false
+  private dragging = false
+  private lastLook = -Infinity
+  get looking() {
+    return this.dragging || performance.now() - this.lastLook < 160
+  }
   reset() {
     this.keys.clear()
     this.side = this.forward = 0
-    this.gas = this.brake = this.looking = false
+    this.gas = this.brake = this.dragging = false
+    this.lastLook = -Infinity
     byId('stick').querySelector('i')!.style.transform = ''
   }
   sample(): Input {
@@ -38,41 +43,53 @@ export class Controls {
   constructor(action: () => void) {
     const help = byId('instructions') as HTMLDialogElement
     const settings = byId('settings') as HTMLDialogElement
-    byId('options').onclick = () => {
-      this.reset()
-      settings.showModal()
+    const roster = byId('roster') as HTMLDialogElement
+    const scene = byId('scene')
+    const unlock = () => {
+      if (document.pointerLockElement === scene) document.exitPointerLock()
     }
-    byId('close-settings').onclick = () => settings.close()
-    settings.onclick = (event) => {
-      if (event.target !== settings) return
-      const rect = settings.getBoundingClientRect()
-      if (
-        event.clientX < rect.left ||
-        event.clientX > rect.right ||
-        event.clientY < rect.top ||
-        event.clientY > rect.bottom
-      )
-        settings.close()
+    const menu = (button: string, dialog: HTMLDialogElement, close: string) => {
+      byId(button).onclick = () => {
+        unlock()
+        this.reset()
+        dialog.showModal()
+      }
+      byId(close).onclick = () => dialog.close()
+      dialog.onclick = (event) => {
+        if (event.target !== dialog) return
+        const rect = dialog.getBoundingClientRect()
+        if (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        )
+          dialog.close()
+      }
     }
+    menu('options', settings, 'close-settings')
+    menu('help', help, 'resume')
+    menu('online', roster, 'close-roster')
     const mobile = () => document.body.classList.add('mobile')
     if (matchMedia('(pointer:coarse)').matches) mobile()
     globalThis.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') mobile()
     })
     globalThis.addEventListener('keydown', (e) => {
-      if (settings.open || help.open || e.metaKey || e.ctrlKey || e.altKey) return
+      if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return
       if (!e.repeat && e.code === 'KeyE') action()
       this.keys.add(e.code)
     })
     globalThis.addEventListener('keyup', (e) => this.keys.delete(e.code))
-    globalThis.addEventListener('blur', () => this.reset())
+    globalThis.addEventListener('blur', () => {
+      unlock()
+      this.reset()
+    })
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') unlock()
+    })
     document.addEventListener('visibilitychange', () => this.reset())
     byId('action').onclick = action
-    byId('resume').onclick = () => help.close()
-    byId('help').onclick = () => {
-      this.reset()
-      help.showModal()
-    }
     const expand = byId('expand')
     if (!document.fullscreenEnabled) expand.hidden = true
     expand.onclick = () =>
@@ -95,7 +112,7 @@ export class Controls {
         y = e.clientY
       }
       el.onpointerdown = (e) => {
-        if (pointer !== null) return
+        if (pointer !== null || document.pointerLockElement === el) return
         pointer = e.pointerId
         el.setPointerCapture(pointer)
         x = e.clientX
@@ -119,15 +136,43 @@ export class Controls {
         end()
       })
     }
+    const look = (dx: number, dy: number) => {
+      if (this.driving) this.orbit = wrap(this.orbit - dx * 0.006)
+      else this.yaw = wrap(this.yaw - dx * 0.006)
+      this.pitch = Math.min(1.54, Math.max(-1.05, this.pitch - dy * 0.004))
+    }
+    // Keep dragging available for touch, pens and browsers that deny pointer lock.
+    scene.addEventListener('pointerup', (e) => {
+      if (
+        e.button !== 0 ||
+        e.pointerType !== 'mouse' ||
+        document.pointerLockElement ||
+        !scene.requestPointerLock
+      )
+        return
+      scene.requestPointerLock()?.catch(() => {
+        /* Drag still works. */
+      })
+    })
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === scene
+      byId('look-key').textContent = locked ? 'Esc' : 'Клик'
+      byId('look-hint').textContent = locked ? 'Курсор' : 'Обзор'
+      this.dragging = false
+    })
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== scene || (!e.movementX && !e.movementY)) return
+      this.lastLook = performance.now()
+      look(e.movementX, e.movementY)
+    })
     drag(
       'scene',
       (_x, _y, dx, dy) => {
-        this.looking = true
-        if (this.driving) this.orbit = wrap(this.orbit - dx * 0.006)
-        else this.yaw = wrap(this.yaw - dx * 0.006)
-        this.pitch = Math.min(0.82, Math.max(-1.05, this.pitch - dy * 0.004))
+        if (document.pointerLockElement === scene) return
+        this.dragging = true
+        look(dx, dy)
       },
-      () => (this.looking = false),
+      () => (this.dragging = false),
     )
     const stick = byId('stick')
     const knob = stick.querySelector('i')!

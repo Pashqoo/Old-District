@@ -1,62 +1,75 @@
 import { byId } from './input.ts'
-import { clockText, districtMinutes, forecasts, readSettings } from './time.ts'
+import { clockText } from './time.ts'
+import { forecasts, type Sky, type SkyChange } from '../../packages/protocol/sky.ts'
 
-const key = 'district.sky.v1'
-export function skySettings() {
+export function skySettings(send: (change: SkyChange) => number) {
   const slider = byId('shift') as HTMLInputElement
   const reset = byId('realtime') as HTMLButtonElement
   const time = byId('local-time')
   const label = byId('offset')
-  const choices = forecasts.map((id) => byId(id))
-  let stored = null
-  try {
-    stored = localStorage.getItem(key)
-  } catch {
-    /* Private browsing can disable storage. */
-  }
-  const state = readSettings(stored)
-  function display() {
-    const minutes = districtMinutes(Date.now(), state.shift)
-    time.textContent = clockText(minutes)
-    slider.value = String(state.shift)
-    const offset =
-      state.shift === 0 ? 'Без сдвига' : (state.shift > 0 ? '+' : '−') + clockText(Math.abs(state.shift))
+  const choices = forecasts.map((id) => byId(id) as HTMLButtonElement)
+  const state: Sky = { shift: 0, minute: 0, weather: 'sunny' }
+  let editing = false
+  let pendingShift = 0
+  function displayTime(shift: number) {
+    time.textContent = clockText((state.minute + shift - state.shift + 1440) % 1440)
+    const offset = shift === 0 ? 'Без сдвига' : (shift > 0 ? '+' : '−') + clockText(Math.abs(shift))
     label.textContent = offset
     slider.setAttribute('aria-valuetext', offset)
-    reset.disabled = state.shift === 0
+  }
+  function display() {
+    if (!editing && !pendingShift) slider.value = String(state.shift)
+    displayTime(slider.valueAsNumber)
+    reset.disabled = slider.disabled || slider.valueAsNumber === 0
     choices.forEach((button) => button.setAttribute('aria-pressed', String(button.id === state.weather)))
   }
-  function save() {
+  function offline() {
+    editing = false
+    pendingShift = 0
+    slider.disabled = true
+    for (const choice of choices) choice.disabled = true
     display()
-    try {
-      localStorage.setItem(key, JSON.stringify(state))
-    } catch {
-      /* Keep the tab's settings in memory. */
-    }
   }
   slider.oninput = () => {
-    state.shift = slider.valueAsNumber
+    editing = true
+    displayTime(slider.valueAsNumber)
+  }
+  function setTime(shift: number) {
+    editing = false
+    slider.value = String(shift)
+    pendingShift = send({ kind: 'time', shift })
     display()
   }
-  slider.onchange = save
-  reset.onclick = () => {
-    state.shift = 0
-    save()
+  slider.onpointercancel = () => {
+    editing = false
+    display()
   }
+  slider.onchange = () => setTime(slider.valueAsNumber)
+  reset.onclick = () => setTime(0)
   choices.forEach(
-    (button, i) =>
-      (button.onclick = () => {
-        state.weather = forecasts[i]
-        save()
-      }),
+    (button, i) => (button.onclick = () => send({ kind: 'weather', weather: forecasts[i] })),
   )
-  display()
-  setInterval(() => {
-    if ((byId('settings') as HTMLDialogElement).open)
-      time.textContent = clockText(districtMinutes(Date.now(), state.shift))
-  }, 1000)
-  byId('options').addEventListener('click', display)
-  return state
+  offline()
+  return {
+    state,
+    offline,
+    sync(next: Sky, ack: number) {
+      const confirmed = pendingShift > 0 && ack >= pendingShift
+      if (confirmed) pendingShift = 0
+      if (
+        !confirmed &&
+        !slider.disabled &&
+        next.minute === state.minute &&
+        next.shift === state.shift &&
+        next.weather === state.weather
+      )
+        return
+      Object.assign(state, next)
+      slider.disabled = false
+      for (const choice of choices) choice.disabled = false
+      display()
+    },
+  }
 }
 
 export function cameraSetting() {

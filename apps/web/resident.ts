@@ -1,3 +1,4 @@
+import { smoking } from './smoking.ts'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -8,6 +9,7 @@ import type { Player } from '../../packages/sim/index.ts'
 
 const jackets = [0x336480, 0x964432, 0x617344, 0x9b743a, 0x455077, 0x42746b, 0x6f465f]
 const cloth = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 4 })
+const shopCloth = cloth.clone()
 const templates = new Map<number, THREE.Group>()
 
 const shadow = new THREE.Mesh(
@@ -117,6 +119,11 @@ export function resident(p: Player, local: boolean) {
     arm: model.getObjectByName('arm' + s)!,
     elbow: model.getObjectByName('elbow' + s)!,
   }))
+  const smoke = p.bot === 'smoke' ? smoking(model, p.id, p.yaw > 0 ? -1 : 1) : undefined
+  if (smoke)
+    model.traverse((part) => {
+      if (part instanceof THREE.Mesh && part.material === cloth) part.material = shopCloth
+    })
   const body = model.getObjectByName('body')!
   const contact = model.getObjectByName('shadow')!
   model.position.set(p.x, 0, p.z)
@@ -124,7 +131,7 @@ export function resident(p: Player, local: boolean) {
   let phase = 0,
     pace = 0,
     last = performance.now()
-  function move(p: Player, now: number) {
+  function move(p: Player, now: number, light: number) {
     const dt = Math.max(0.001, (now - last) / 1000)
     last = now
     const dx = p.x - model.position.x,
@@ -147,6 +154,11 @@ export function resident(p: Player, local: boolean) {
       knee.rotation.x = -stride * (0.15 + (0.46 + 0.5 * run) * Math.max(0, s * Math.cos(phase)))
       arm.rotation.x = -swing * (0.43 + 0.32 * run) - run * 0.32
       elbow.rotation.x = 0.16 + run * 0.95
+    }
+    if (smoke) {
+      // Warm spill from the shop canopy, without a dynamic light per fixture.
+      shopCloth.color.setRGB(1 + light * 6, 1 + light * 3.6, 1 + light * 1.6)
+      smoke(now)
     }
   }
   return { model, move }

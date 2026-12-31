@@ -1,4 +1,12 @@
-import { courtyard, lawns, pavement, sidewalkHeight, trees, type Point } from '../../world/quarter.ts'
+import {
+  forecourt,
+  courtyard,
+  lawns,
+  pavement,
+  sidewalkHeight,
+  trees,
+  type Point,
+} from '../../world/quarter.ts'
 import type { Mesh, V } from './geometry.ts'
 import { paint, random } from './materials.ts'
 
@@ -204,12 +212,19 @@ export function autumn(mesh: Mesh) {
         z < courtyard.swings.z + 2.55
       )
         continue
+      if (Math.abs(x - forecourt.x) < forecourt.w / 2 && Math.abs(z - forecourt.z) < forecourt.d / 2)
+        continue
       const a = rand() * Math.PI
       fan(x, 0.138, z, 0.18 + rand() * 0.21, 0.12 + rand() * 0.18, a, 0.04, grass)
     }
     for (let i = 0; i < 41; i++) {
       const x = l.x + (rand() - 0.5) * (l.w - 0.6),
         z = l.z + (rand() - 0.5) * (l.d - 0.8)
+      if (
+        Math.abs(x - forecourt.x) < forecourt.w / 2 + 0.6 &&
+        Math.abs(z - forecourt.z) < forecourt.d / 2 + 0.6
+      )
+        continue
       if (Math.abs(x - l.x) < 3.35 && Math.abs(z - l.z) < 6) continue
       if (
         [courtyard.sandpit, courtyard.climbingFrame].some(

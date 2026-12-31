@@ -3,6 +3,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { WebSocket, WebSocketServer } from 'ws'
 import { type Peer, Room } from './room.ts'
 import { tickHz } from '../../packages/sim/index.ts'
+import { frameBytes } from '../../packages/protocol/voice.ts'
 import { decode } from '../../packages/protocol/index.ts'
 
 const room = new Room()
@@ -13,9 +14,13 @@ function connect(socket: WebSocket) {
   let session: ReturnType<Room['join']> = null
   const helloTimer = setTimeout(() => socket.close(4008, 'Handshake timeout'), 5000)
   let period = room.tick,
-    count = 0
+    count = 0,
+    audioCount = 0
   const peer: Peer = {
     close: (replaced) => socket.close(replaced ? 4001 : 1000),
+    voice(frame) {
+      if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 4096) socket.send(frame)
+    },
     send(packet) {
       if (socket.readyState !== WebSocket.OPEN) return
       if (socket.bufferedAmount > 128 * 1024) {
@@ -30,8 +35,18 @@ function connect(socket: WebSocket) {
     if (room.tick - period >= tickHz) {
       period = room.tick
       count = 0
+      audioCount = 0
     }
-    if (++count > 90 || typeof data !== 'string' || data.length > 512) {
+    if (typeof data !== 'string') {
+      if (!session || !(data instanceof Uint8Array) || data.byteLength !== frameBytes) {
+        socket.close(4008)
+        return
+      }
+      // A delayed burst of speech should not disconnect the player.
+      if (++audioCount <= 40) room.voice(session, peer, data)
+      return
+    }
+    if (++count > 90 || data.length > 512) {
       socket.close(4008)
       return
     }
@@ -67,9 +82,11 @@ async function clientHandler(): Promise<RequestListener> {
         ? 'model/gltf-binary'
         : file.endsWith('.webp')
           ? 'image/webp'
-          : file.endsWith('.css')
-            ? 'text/css'
-            : 'text/javascript',
+          : file.endsWith('.mp3')
+            ? 'audio/mpeg'
+            : file.endsWith('.css')
+              ? 'text/css'
+              : 'text/javascript',
     })
   }
   return (req, res) => {

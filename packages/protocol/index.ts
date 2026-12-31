@@ -1,16 +1,24 @@
+import { forecasts, type Sky, type SkyChange } from './sky.ts'
 import { fleet, type Model } from '../../world/quarter.ts'
 import type { Input, Outcome, World } from '../sim/index.ts'
-export const version = 3
+export const version = 6
+export function playerName(value: unknown) {
+  if (typeof value !== 'string') return ''
+  const name = value.normalize('NFC').trim().replace(/ +/g, ' ')
+  return /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,17}$/u.test(name) ? name : ''
+}
 export const snapshotHz = 15
 export type Command =
-  | { kind: 'hello'; protocol: number; map: number; token: string }
+  | { kind: 'hello'; protocol: number; map: number; token: string; name: string }
+  | { kind: 'launch'; seq: number }
   | { kind: 'input'; seq: number; input: Input }
+  | ({ seq: number } & SkyChange)
   | { kind: 'action'; seq: number; car: Model; enter: boolean }
 export type Packet =
   | { kind: 'welcome'; id: number; token: string }
-  | { kind: 'snapshot'; tick: number; ack: number; world: World }
+  | { kind: 'snapshot'; tick: number; ack: number; skyAck: number; world: World; sky: Sky }
   | { kind: 'result'; seq: number; outcome: Outcome }
-  | { kind: 'error'; reason: 'expired' | 'version' | 'full' }
+  | { kind: 'error'; reason: 'name' | 'expired' | 'version' | 'full' }
 const axis = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 1
 export function decode(raw: string): Command | null {
   let m
@@ -27,8 +35,12 @@ export function decode(raw: string): Command | null {
     Number.isInteger(m.protocol) &&
     Number.isInteger(m.map)
   )
-    return m
+    return { ...m, name: playerName(m.name) }
   if (!Number.isSafeInteger(m.seq) || m.seq <= 0) return null
+  if (m.kind === 'launch') return m
+  if (m.kind === 'weather' && forecasts.includes(m.weather)) return m
+  if (m.kind === 'time' && Number.isInteger(m.shift) && Math.abs(m.shift) <= 720 && m.shift % 30 === 0)
+    return m
   if (
     m.kind === 'input' &&
     axis(m.input?.forward) &&

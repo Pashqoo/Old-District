@@ -1,4 +1,4 @@
-import { entrances, type Rect } from '../../world/quarter.ts'
+import { magnit, entrances, type Rect } from '../../world/quarter.ts'
 import type { Mesh, Paint, V } from './geometry.ts'
 import { paint, random } from './materials.ts'
 
@@ -336,6 +336,7 @@ export function houseFronts(
             box(z - 2.13, y + 1.1 + k * 0.047, 0.47, 0.42, 0.017, 0.024, '#585d55')
         }
       }
+      if (index === 0 && side === 1 && Math.abs(z - magnit.z) < magnit.d / 2) continue
       const pipe = z - 1.82
       mesh.rod(point(pipe, 0.47, 0.21), point(pipe, 15, 0.21), 0.089, '#736d5d', 9)
       for (let k = 0; k < 6; k++) box(pipe, 0.81 + k * 2.7, 0.21, 0.23, 0.06, 0.23, iron)

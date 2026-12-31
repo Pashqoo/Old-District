@@ -1,11 +1,23 @@
-import { advance, type Input, nearby, type Player, step, type World } from '../../packages/sim/index.ts'
+import {
+  atLauncher,
+  advance,
+  type Input,
+  nearby,
+  type Player,
+  step,
+  type World,
+} from '../../packages/sim/index.ts'
 import { version as map } from '../../world/quarter.ts'
 import { type Command, type Packet, version } from '../../packages/protocol/index.ts'
 import { Controls, wrap } from './input.ts'
 
+import { skySettings } from './settings.ts'
+import { GameAudio } from './gameAudio.ts'
+import { Voice } from './voice.ts'
 import { Motion } from './motion.ts'
 
 const errors = {
+  firing: 'Салют уже идёт',
   busy: 'За рулём уже есть водитель',
   distance: 'Подойдите ближе',
   moving: 'Сначала остановитесь',
@@ -13,10 +25,33 @@ const errors = {
   invalid: 'Действие недоступно',
 }
 export class Client {
+  name = ''
   socket?: WebSocket
   id = 0
   seq = 0
   actionSeq = 0
+  private skySeq = 0
+  readonly sky = skySettings((change) => {
+    if (this.status || this.socket?.readyState !== WebSocket.OPEN) return 0
+    this.send({ ...change, seq: ++this.skySeq })
+    return this.skySeq
+  })
+  private notify = (message: string) => {
+    this.notice = message
+    this.until = performance.now() + 3200
+  }
+  readonly audio = new GameAudio(this.notify)
+  private voice = new Voice(
+    this.audio,
+    (frame) => {
+      const ws = this.socket
+      if (this.status || ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount >= 4096) return false
+      ws.send(frame)
+      return true
+    },
+    this.notify,
+  )
+  private launching = false
   awaitingAction = false
   tick = -1
   world?: World
@@ -41,6 +76,7 @@ export class Client {
           seq: ++this.seq,
           input: this.controls.sample(),
         })
+        this.sky.offline()
         this.socket.close()
       }
     })
@@ -56,6 +92,7 @@ export class Client {
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     this.tick = -1
     const ws = (this.socket = new WebSocket(url))
+    ws.binaryType = 'arraybuffer'
     const timeout = setTimeout(() => {
       ws.close()
     }, 3000)
@@ -63,10 +100,16 @@ export class Client {
       this.send({
         kind: 'hello',
         protocol: version,
+        name: this.name,
         map,
         token: sessionStorage.getItem('district') ?? '',
       })
     ws.onmessage = (e) => {
+      if (ws.readyState !== WebSocket.OPEN || this.socket !== ws) return
+      if (e.data instanceof ArrayBuffer) {
+        if (!this.status && this.tick >= 0) this.voice.play(e.data)
+        return
+      }
       const m: Packet = JSON.parse(e.data)
       if (m.kind === 'error') {
         if (m.reason === 'expired') {
@@ -75,9 +118,11 @@ export class Client {
         }
         this.stopped = true
         this.status =
-          m.reason === 'version'
-            ? 'Обновите страницу для новой версии'
-            : 'Во дворе нет мест. Попробуйте позже'
+          m.reason === 'name'
+            ? 'Проверьте имя и обновите страницу'
+            : m.reason === 'version'
+              ? 'Обновите страницу для новой версии'
+              : 'Во дворе нет мест. Попробуйте позже'
       }
       if (m.kind === 'welcome') {
         this.id = m.id
@@ -92,10 +137,15 @@ export class Client {
         if (this.tick < 0) {
           clearTimeout(timeout)
           this.delay = 300
+          this.voice.connected()
         }
         this.receive(m)
       }
-      if (m.kind === 'result' && m.seq === this.actionSeq && m.outcome !== 'ok') {
+      if (m.kind === 'result' && m.seq === this.actionSeq) {
+        if (m.outcome === 'ok') {
+          if (this.launching) this.awaitingAction = false
+          return
+        }
         this.awaitingAction = false
         this.notice = errors[m.outcome]
         this.until = performance.now() + 1800
@@ -103,6 +153,8 @@ export class Client {
     }
     ws.onclose = (e) => {
       clearTimeout(timeout)
+      this.sky.offline()
+      this.voice.disconnect()
       this.controls.reset()
       if (e.code === 4001) {
         this.stopped = true
@@ -128,6 +180,13 @@ export class Client {
       this.socket?.readyState !== WebSocket.OPEN
     )
       return
+    this.launching = atLauncher(this.self)
+    if (this.launching) {
+      if (this.world.show) return
+      this.awaitingAction = true
+      this.send({ kind: 'launch', seq: ++this.actionSeq })
+      return
+    }
     const car = nearby(this.world, this.self)
     if (car) {
       this.awaitingAction = true
@@ -164,6 +223,7 @@ export class Client {
     this.lastSnapshot = now
     this.tick = m.tick
     this.status = ''
+    this.sky.sync(m.sky, m.skyAck)
     this.history.push({ time, world: m.world })
     if (this.history.length > 6) this.history.shift()
     this.pending = this.pending.filter((c) => c.seq > m.ack)
@@ -183,8 +243,12 @@ export class Client {
       this.tick < 0
     )
       return
-    if (now - this.lastSnapshot > 500) this.status = 'Ожидаем сервер…'
+    if (now - this.lastSnapshot > 500 && !this.status) {
+      this.status = 'Ожидаем сервер…'
+      this.sky.offline()
+    }
     if (now - this.lastSnapshot > 2000) {
+      this.voice.disconnect()
       this.socket.close()
       return
     }
@@ -204,6 +268,7 @@ export class Client {
   // Return a visual copy. Prediction and collision checks always use the latest authoritative neighbours.
   view(now: number) {
     const world = structuredClone(this.world!)
+    if (world.show) world.show.age += Math.min(0.1, Math.max(0, now - this.lastSnapshot) / 1000)
     const local = world.players.find((p) => p.id === this.self!.id)!
     const pose = this.motion.sample(local, this.accumulator / step)
     Object.assign(local, pose)
@@ -241,6 +306,10 @@ export class Client {
           start.world.cars.find((q) => q.id === car.id),
           end.world.cars.find((q) => q.id === car.id),
         )
+        if (car.driver !== null) {
+          const driver = world.players.find((p) => p.id === car.driver)
+          if (driver) Object.assign(driver, { x: car.x, z: car.z, yaw: car.yaw })
+        }
       }
     }
     return world

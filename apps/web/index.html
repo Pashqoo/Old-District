@@ -13,6 +13,24 @@
   </head>
   <body>
     <canvas id="scene" aria-label="Игровой квартал Сосновый"></canvas>
+    <div id="names"></div>
+    <dialog id="entry" aria-labelledby="entry-title">
+      <form>
+        <small>OLD DISTRICT</small>
+        <h1 id="entry-title">Сосновый</h1>
+        <label for="nickname">Как вас зовут?</label>
+        <input
+          id="nickname"
+          required
+          maxlength="36"
+          autocomplete="nickname"
+          placeholder="Имя в игре"
+          aria-describedby="hint"
+        />
+        <div id="hint">До 18 символов. Начните с буквы или цифры.</div>
+        <button id="join" disabled>Войти в район</button>
+      </form>
+    </dialog>
     <header>
       <div class="place">
         <svg
@@ -28,7 +46,28 @@
         <div><small>OLD DISTRICT</small><strong>Сосновый</strong></div>
       </div>
       <div class="tools">
-        <span id="online">Подключение</span>
+        <button id="online" title="Кто в сети" aria-haspopup="dialog" disabled>Подключение</button>
+        <button
+          id="mic"
+          aria-label="Микрофон"
+          aria-pressed="false"
+          title="Включить микрофон (V)"
+          disabled
+        >
+          <svg
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          >
+            <rect x="9" y="2" width="6" height="13" rx="3" />
+            <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6" />
+            <path class="mute-line" d="M3 3l18 18" />
+          </svg>
+        </button>
         <button id="options" aria-label="Настройки" title="Настройки" aria-haspopup="dialog">
           <svg
             width="21"
@@ -57,12 +96,26 @@
     <div id="status" role="status">Загружаем квартал…</div>
     <canvas id="map" width="300" height="300" aria-label="Карта района"></canvas>
     <div id="speed" hidden><span></span><b>0</b> км/ч</div>
-    <div id="tips"><kbd>W A S D</kbd> <span>Идти</span><kbd>Мышь</kbd> Обзор <kbd>E</kbd> Действие</div>
+    <div id="tips">
+      <kbd>W A S D</kbd> <span>Идти</span><kbd id="look-key">Клик</kbd> <span id="look-hint">Обзор</span>
+      <kbd>E</kbd> Действие
+    </div>
     <button id="action" hidden></button>
     <div id="stick" class="touch"><i></i></div>
     <div id="pedals" class="touch" hidden>
       <button id="brake">Тормоз</button><button id="gas">Газ</button>
     </div>
+    <dialog id="roster" aria-labelledby="roster-title">
+      <div class="setting-row">
+        <h1 id="roster-title">Игроки в сети</h1>
+        <button id="close-roster" aria-label="Закрыть список">
+          <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2">
+            <path d="m6 6 12 12M6 18 18 6" />
+          </svg>
+        </button>
+      </div>
+      <ul id="nicknames"></ul>
+    </dialog>
     <dialog id="settings" aria-labelledby="setting-title">
       <div class="setting-row">
         <h1 id="setting-title">Настройки</h1>
@@ -121,7 +174,13 @@
           >Снег
         </button>
       </div>
-      <p>Время и погоду видите только вы.</p>
+      <p>Время и погода меняются у всех игроков. Камера и звук — только у вас.</p>
+      <label class="ambience"
+        >Звуки мира
+        <input id="ambience" type="range" min="0" max="100" step="1" value="65" aria-label="Звуки мира" />
+        <output id="volume" for="ambience">65%</output>
+      </label>
+      <label class="listen"><input id="listen" type="checkbox" checked /> Слышать игроков рядом</label>
     </dialog>
     <dialog id="instructions">
       <h1>Управление</h1>
@@ -130,12 +189,17 @@
         сначала остановитесь.
       </p>
       <p>
-        На компьютере используйте WASD или стрелки. Для бега удерживайте Shift. Ведите мышью с зажатой
-        кнопкой для обзора. За рулём S тормозит, затем включает задний ход.
+        На компьютере используйте WASD или стрелки. Для бега удерживайте Shift. Щёлкните по игре для
+        свободного обзора мышью. Esc вернёт курсор. Нажмите «В сети», чтобы увидеть список игроков. За
+        рулём S тормозит, затем включает задний ход.
       </p>
       <p>
         На телефоне ведите слева для движения или поворота руля, справа для обзора. Для бега отклоните
         стик до края. Педали управляют скоростью.
+      </p>
+      <p>
+        Нажмите микрофон или V, чтобы говорить с игроками в пределах 20 метров. Зелёная рамка у микрофона
+        показывает вашу речь, у «В сети» — голос рядом. При уходе со страницы микрофон выключается.
       </p>
       <p class="credits">
         Модели с доработками ·

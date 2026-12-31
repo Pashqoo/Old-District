@@ -1,4 +1,4 @@
-import { market } from '../../world/quarter.ts'
+import { bin, market, magnit } from '../../world/quarter.ts'
 import type { Mesh, V } from './geometry.ts'
 import { paint, random, sign } from './materials.ts'
 
@@ -78,6 +78,8 @@ export function storefront(
     }
   })
   windows.set(displays, displays)
+  grocery(mesh, fixtures, windows, displays)
+  litterBin(mesh)
   const board = sign('4етверочка', '#ae2119', '#ffefd7')
   windows.set(board, board)
   mesh.box(x, 3.98, front + 0.18, 12.4, 1.56, 0.24, board)
@@ -105,4 +107,77 @@ export function storefront(
   }
   mesh.box(x - 0.51, 1.96, front + 0.32, 0.53, 0.27, 0.02, sign('8 – 22', '#892d23', '#f7ebd8'))
   mesh.box(x, 0.15, front + 0.3, 5, 0.31, 1.5, '#ada598')
+}
+
+// An extension facing east, with the fascia in front of the upper balconies.
+function grocery(
+  mesh: Mesh,
+  fixtures: V[],
+  windows: Map<HTMLCanvasElement, HTMLCanvasElement>,
+  displays: HTMLCanvasElement,
+) {
+  const { x, z, w, d } = magnit
+  const front = x + w / 2
+  const box = mesh.box.bind(mesh)
+  const red = '#aa2622',
+    frame = '#ddd9ca',
+    metal = '#595e5b'
+  box(x, 1.71, z, w, 3.42, d, '#c7c1ad')
+  box(x, 0.25, z, w + 0.06, 0.5, d + 0.06, metal)
+  box(x + 0.17, 3.39, z, w + 0.42, 0.14, d + 0.24, metal)
+  box(front + 0.18, 3.02, z, 0.38, 0.7, d + 0.12, red)
+  const board = sign('МАГНИТ', '#bc201c', '#fffefa')
+  windows.set(board, board)
+  box(front + 0.39, 3.02, z, 0.06, 0.69, 4.25, board)
+  box(front + 0.32, 2.61, z, 0.82, 0.12, d + 0.22, frame)
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 2; i++) {
+      const center = z + s * (1.84 + i * 1.72)
+      const u = (s > 0 ? i : 6 + i) / 8
+      box(front + 0.045, 1.48, center, 0.12, 2.13, 1.72, frame)
+      const a = front + 0.11
+      mesh.quad(
+        [a, 0.48, center + 0.81],
+        [a, 0.48, center - 0.81],
+        [a, 2.49, center - 0.81],
+        [a, 2.49, center + 0.81],
+        displays,
+        u + 1 / 8,
+        1,
+        u,
+      )
+      for (const h of [0.55, 2.13]) box(a + 0.03, h, center, 0.07, 0.047, 1.72, metal)
+    }
+    const door = z + s * 0.47
+    box(front + 0.07, 1.4, door, 0.15, 2.36, 0.94, red)
+    box(front + 0.16, 1.47, door, 0.04, 2.01, 0.83, '#233c44')
+    box(front + 0.22, 1.34, z + s * 0.13, 0.06, 0.54, 0.04, frame)
+    box(front + 0.4, 2.52, z + s * 2.7, 0.16, 0.055, 1.1, '#fffae5')
+    fixtures.push([front + 0.4, 2.46, z + s * 2.7])
+  }
+  box(front + 0.19, 1.84, z + 0.49, 0.02, 0.24, 0.57, sign('8 – 22', red, '#fffada'))
+  box(front + 0.38, 0.21, z, 0.82, 0.16, 2.64, '#a69b88')
+  box(front + 0.49, 2.52, z, 0.13, 0.06, 0.99, '#fffbe6')
+  fixtures.push([front + 0.49, 2.46, z])
+}
+
+function litterBin(mesh: Mesh) {
+  const { x, z, w } = bin
+  const steel = '#384642'
+  const ring = (y: number, h: number, r: number, color: string) =>
+    mesh.rod([x, y, z], [x, y + h, z], r, color, 16)
+  ring(0.12, 0.12, w / 2, '#777268')
+  ring(0.24, 0.61, 0.216, steel)
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8
+    const px = x + Math.sin(a) * 0.22,
+      pz = z + Math.cos(a) * 0.22
+    mesh.rod([px, 0.27, pz], [px, 0.83, pz], 0.032, i % 2 ? '#8a603e' : '#995c32', 6)
+  }
+  for (const h of [0.26, 0.77, 0.84]) ring(h, 0.045, w / 2, steel)
+  ring(0.885, 0.01, 0.2, '#191a19')
+  for (const s of [-1, 1]) mesh.box(x + s * 0.214, 0.97, z, 0.034, 0.24, 0.18, steel)
+  ring(1.075, 0.045, w / 2, steel)
+  ring(1.12, 0.02, 0.155, '#96938b')
+  ring(1.141, 0.005, 0.113, '#373630')
 }

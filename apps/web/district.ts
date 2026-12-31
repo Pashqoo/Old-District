@@ -1,5 +1,8 @@
+import { firTree } from './fir.ts'
 import {
   benches,
+  forecourt,
+  parking,
   curb,
   sidewalkHeight,
   blocks,
@@ -10,13 +13,14 @@ import {
   road,
   roadWidth,
 } from '../../world/quarter.ts'
+import { fireworksBox, parkingLot } from './plaza.ts'
 import { storefront } from './storefront.ts'
 import { streetSurface } from './road.ts'
 import { playground } from './playground.ts'
 import { autumn } from './autumn.ts'
 import { houseFronts } from './house.ts'
 import { Mesh, type V } from './geometry.ts'
-import { brickwork, facade, litWindows, photograph, random, sign } from './materials.ts'
+import { brickwork, facade, litWindows, photograph, random } from './materials.ts'
 import roadPhoto from '../../assets/asphalt_04.webp'
 import pavementPhoto from '../../assets/concrete_pavement_02.webp'
 import lawnPhoto from '../../assets/forest_leaves_02.webp'
@@ -66,7 +70,17 @@ export async function district() {
   ground(0, 0, inner * 2, inner * 2, paving, sidewalkHeight, 2.5)
   for (const s of [-1, 1]) {
     ground(s * (curb + 2), 0, 4, curb * 2, paving, sidewalkHeight, 2.5)
-    ground(0, s * (curb + 2), 2 * curb + 8, 4, paving, sidewalkHeight, 2.5)
+    if (s === 1) ground(0, s * (curb + 2), 2 * curb + 8, 4, paving, sidewalkHeight, 2.5)
+    else
+      ground(
+        (parking.approach - curb - 4) / 2,
+        -curb - 2,
+        curb + 4 + parking.approach,
+        4,
+        paving,
+        sidewalkHeight,
+        2.5,
+      )
   }
   for (const lawn of lawns) ground(lawn.x, lawn.z, lawn.w, lawn.d, grass, sidewalkHeight + 0.02, 3)
   for (const sign of [-1, 1]) {
@@ -74,6 +88,7 @@ export async function district() {
       for (let i = -edge + 0.5; i < edge; i++) {
         const color = i % 3 === 0.5 ? '#bfb9ab' : '#b0a998'
         box(sign * edge, 0.065, i, 0.22, 0.14, 0.983, color)
+        if (sign === -1 && edge === curb && i >= parking.left && i <= parking.right) continue
         box(i, 0.065, sign * edge, 0.983, 0.14, 0.22, color)
       }
     }
@@ -146,7 +161,9 @@ export async function district() {
   box(x, 2.5, z, w, 5, d, brick)
   box(x, 4.82, z, w + 0.5, 0.4, d + 0.45, cream)
   storefront(mesh, fixtures, windows)
-  box(-9, 3.5, 0, 0.25, 1.4, 7, sign('МАГНИТ', '#b32b1d', '#fff3dc'))
+  parkingLot(mesh, asphalt, paving)
+  fireworksBox(mesh)
+  ground(forecourt.x, forecourt.z, forecourt.w, forecourt.d, paving, sidewalkHeight + 0.033, 2.5)
   for (const { x, z } of benches) {
     for (const side of [-0.77, 0.77]) box(x, 0.32, z + side, 0.6, 0.62, 0.094, steel)
     for (let j = 0; j < 3; j++) {
@@ -188,5 +205,17 @@ export async function district() {
   }
   const soil = playground(mesh)
   const cutouts = autumn(mesh)
-  return { mesh, fixtures, windows, asphalt, grass, paving, soil, cutouts, street, porch }
+  return {
+    decorate: firTree(mesh, cutouts),
+    mesh,
+    fixtures,
+    windows,
+    asphalt,
+    grass,
+    paving,
+    soil,
+    cutouts,
+    street,
+    porch,
+  }
 }

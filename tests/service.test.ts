@@ -47,7 +47,7 @@ test('rear lamps on every model respond to the driver, movement and brake input'
 
 test('a remote player sees the brake lights until the driver releases the brake or reverses', () => {
   const room = new Room()
-  const hello = { kind: 'hello', protocol: version, map, token: '' } as const
+  const hello = { kind: 'hello', protocol: version, map, token: '', name: 'Иван' } as const
   const peer = { send: () => {}, close: () => {} }
   const driver = room.join(peer, hello)!
   const snapshots: Packet[] = []

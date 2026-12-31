@@ -1,5 +1,9 @@
 import {
   fleet,
+  launcher,
+  northEdge,
+  parking,
+  showDuration,
   limit,
   type Model,
   obstacles,
@@ -15,7 +19,9 @@ export type Player = Point & {
   id: number
   yaw: number
   seat: Model | null
-  bot?: 'home' | 'visit' | 'shop' | 'drive' | 'return'
+  name?: string
+  offline?: true
+  bot?: 'smoke' | 'home' | 'visit' | 'shop' | 'drive' | 'return'
 }
 export type Car = Point & {
   id: Model
@@ -25,7 +31,20 @@ export type Car = Point & {
   braking: boolean
   driver: number | null
 }
-export type World = { players: Player[]; cars: Car[] }
+export type World = {
+  players: Player[]
+  cars: Car[]
+  show?: { by: number; startTick: number; age: number }
+}
+export function atLauncher(p: Player) {
+  return !p.seat && distance(p, launcher) <= 2.65
+}
+export function launch(world: World, p: Player, startTick: number): Outcome {
+  if (!atLauncher(p)) return 'distance'
+  if (world.show && world.show.age < showDuration) return 'firing'
+  world.show = { by: p.id, startTick, age: 0 }
+  return 'ok'
+}
 export type Input = { forward: number; side: number; yaw: number; sprint?: boolean }
 export const idle: Input = { forward: 0, side: 0, yaw: 0 }
 export function createWorld(): World {
@@ -52,7 +71,7 @@ export function carBox(car: Car) {
   return { x: car.x, z: car.z, w: m.width, d: m.length, yaw: car.yaw }
 }
 type Box = Rect & { yaw?: number }
-function overlaps(a: Box, b: Box) {
+export function overlaps(a: Box, b: Box) {
   const x = a.x - b.x,
     z = a.z - b.z
   if (Math.abs(x) > a.w + a.d + b.w + b.d || Math.abs(z) > a.w + a.d + b.w + b.d) return false
@@ -78,7 +97,9 @@ function clear(world: World, box: Box, id: number, vehicle?: Model) {
     s = Math.abs(Math.sin(box.yaw ?? 0))
   return (
     Math.abs(box.x) + (box.w * c + box.d * s) / 2 < limit &&
-    Math.abs(box.z) + (box.d * c + box.w * s) / 2 < limit &&
+    box.z + (box.d * c + box.w * s) / 2 < limit &&
+    -box.z + (box.d * c + box.w * s) / 2 <
+      (box.x - (box.w * c + box.d * s) / 2 >= parking.approach ? northEdge : limit) &&
     !obstacles.some((o) => overlaps(box, o)) &&
     !world.cars.some((car) => car.id !== vehicle && overlaps(box, carBox(car))) &&
     !world.players.some((p) => p.id !== id && !p.seat && overlaps(box, personBox(p)))
@@ -106,7 +127,7 @@ export function nearby(world: World, p: Player) {
   }
   return nearest
 }
-export type Outcome = 'ok' | 'busy' | 'distance' | 'moving' | 'blocked' | 'invalid'
+export type Outcome = 'ok' | 'firing' | 'busy' | 'distance' | 'moving' | 'blocked' | 'invalid'
 export function interact(world: World, p: Player, id: Model, enter: boolean, forced = false): Outcome {
   const car = world.cars.find((c) => c.id === id)
   if (!car) return 'invalid'
@@ -149,6 +170,10 @@ function approach(value: number, target: number, amount: number) {
 export function steeringAngle(car: Car) {
   return (car.steer * 0.57) / (1 + Math.abs(car.speed) * 0.065)
 }
+export function projectDrive(car: Car, ds: number, wheelbase: number) {
+  const yaw = car.yaw - (ds * Math.tan(steeringAngle(car))) / wheelbase
+  return { x: car.x - ds * Math.sin(yaw), z: car.z - ds * Math.cos(yaw), yaw }
+}
 export function advance(world: World, p: Player, input: Input, brake = false) {
   if (!p.seat) {
     p.yaw = input.yaw
@@ -172,12 +197,11 @@ export function advance(world: World, p: Player, input: Input, brake = false) {
   car.steer = approach(car.steer, brake ? 0 : input.side, step * 4)
   if (car.speed === 0) return
   const ds = car.speed * step
-  const yaw = car.yaw - (ds * Math.tan(steeringAngle(car))) / m.wheelbase
-  const next = { ...car, x: car.x - ds * Math.sin(yaw), z: car.z - ds * Math.cos(yaw), yaw }
+  const next = { ...car, ...projectDrive(car, ds, m.wheelbase) }
   if (clear(world, carBox(next), p.id, car.id)) {
     Object.assign(car, next)
     p.x = car.x
     p.z = car.z
-    p.yaw = yaw
+    p.yaw = next.yaw
   } else car.speed = 0
 }

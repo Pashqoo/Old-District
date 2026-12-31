@@ -1,29 +1,3 @@
-export const forecasts = ['sunny', 'cloudy', 'rain', 'snow'] as const
-export type Weather = (typeof forecasts)[number]
-export type Settings = { shift: number; weather: Weather }
-
-export function readSettings(value: string | null): Settings {
-  if (value) {
-    try {
-      const data = JSON.parse(value)
-      if (
-        Number.isInteger(data?.shift) &&
-        Math.abs(data.shift) <= 720 &&
-        data.shift % 30 === 0 &&
-        forecasts.includes(data.weather)
-      ) {
-        return { shift: data.shift, weather: data.weather }
-      }
-    } catch {
-      /* Ignore incomplete browser preferences. */
-    }
-  }
-  return { shift: 0, weather: 'sunny' }
-}
-
-export function districtMinutes(timestamp: number, shift: number) {
-  return (((Math.floor(timestamp / 60000) + 180 + shift) % 1440) + 1440) % 1440
-}
 export function clockText(minutes: number) {
   return [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, '0')).join(':')
 }

@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clockText, daylight, districtMinutes, forecasts, readSettings } from '../apps/web/time.ts'
+import { clockText, daylight } from '../apps/web/time.ts'
+import { districtMinutes, forecasts } from '../packages/protocol/sky.ts'
+import { decode } from '../packages/protocol/index.ts'
 import { headlightsOn } from '../apps/web/lighting.ts'
 
 test('GMT+3 advances through midnight independently of device time zone and offset', () => {
@@ -28,19 +30,19 @@ test('stationary drivers and moving cars have headlights, empty parked cars do n
   assert.equal(headlightsOn({ driver: null, speed: -1 }), true)
   assert.equal(headlightsOn({ driver: 2, speed: 6 }), true)
 })
-test('preferences accept the four weather modes and reject invalid browser data', () => {
+test('only valid sky commands can reach the room', () => {
   for (const weather of forecasts) {
-    const settings = { shift: -720, weather }
-    assert.deepEqual(readSettings(JSON.stringify(settings)), settings)
+    const command = { kind: 'weather', seq: 1, weather }
+    assert.deepEqual(decode(JSON.stringify(command)), command)
   }
-  for (const raw of [
-    null,
-    'null',
-    '{',
-    '{"shift":3,"weather":"rain"}',
-    '{"shift":750,"weather":"snow"}',
-    '{"shift":0,"weather":"fog"}',
-  ]) {
-    assert.deepEqual(readSettings(raw), { shift: 0, weather: 'sunny' })
+  for (const shift of [-720, -30, 0, 720]) {
+    const command = { kind: 'time', seq: 1, shift }
+    assert.deepEqual(decode(JSON.stringify(command)), command)
+  }
+  for (const shift of [-750, 750, 31, 0.5, '30', null]) {
+    assert.equal(decode(JSON.stringify({ kind: 'time', seq: 1, shift })), null)
+  }
+  for (const weather of ['fog', null, 1, {}]) {
+    assert.equal(decode(JSON.stringify({ kind: 'weather', seq: 1, weather })), null)
   }
 })

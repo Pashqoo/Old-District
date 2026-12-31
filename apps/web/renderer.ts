@@ -3,10 +3,9 @@ import { type Mesh, type V } from './geometry.ts'
 import { frost } from './materials.ts'
 import { streetLights } from './lighting.ts'
 import { atmosphere, precipitation } from './sky.ts'
-import { districtMinutes } from './time.ts'
-import { skySettings } from './settings.ts'
-import { automobile } from './vehicles.ts'
-import { resident } from './resident.ts'
+import type { Sky } from '../../packages/protocol/sky.ts'
+import { fireworks } from './fireworks.ts'
+import { nameplates } from './players.ts'
 import type { World } from '../../packages/sim/index.ts'
 import { fleet } from '../../world/quarter.ts'
 
@@ -56,7 +55,7 @@ function build(
   return group
 }
 
-export async function renderer(canvas: HTMLCanvasElement) {
+export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
   const gpu = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(67, 1, 0.065, 170)
@@ -71,11 +70,13 @@ export async function renderer(canvas: HTMLCanvasElement) {
   sun.shadow.normalBias = 0.035
   gpu.shadowMap.enabled = true
   gpu.shadowMap.type = THREE.PCFShadowMap
-  const settings = skySettings()
   const target = new THREE.WebGLCubeRenderTarget(128)
-  const [vehicles, block] = await Promise.all([
-    Promise.all(fleet.map(async ({ id }) => [id, await automobile(id, target.texture)] as const)),
+  const [vehicles, block, { resident }] = await Promise.all([
+    import('./vehicles.ts').then(({ automobile }) =>
+      Promise.all(fleet.map(async ({ id }) => [id, await automobile(id, target.texture)] as const)),
+    ),
     import('./district.ts').then(({ district }) => district()),
+    import('./resident.ts'),
   ])
   const cars = new Map(vehicles)
   const lamps = streetLights(scene, block.fixtures)
@@ -137,11 +138,14 @@ export async function renderer(canvas: HTMLCanvasElement) {
   sun.shadow.needsUpdate = true
   const sky = atmosphere(scene, sun, ambient, settings)
   const particles = precipitation(movable)
+  const display = fireworks(movable)
+  const sparkle = block.decorate(movable)
   let reflectionTime = -1,
     reflectionWeather = '',
     nextProbe = 0
   let lastLevel = -1,
     lastWeather = ''
+  const labels = nameplates()
   const walkers = new Map<number, ReturnType<typeof resident>>()
   const resize = () => {
     const aspect = innerWidth / innerHeight
@@ -157,9 +161,11 @@ export async function renderer(canvas: HTMLCanvasElement) {
     camera.position.set(...position)
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     const now = performance.now()
-    const minute = districtMinutes(Date.now(), settings.shift)
+    const minute = settings.minute
     const level = sky.update(minute, now)
     particles(camera, settings.weather, now)
+    display(world.show?.age)
+    sparkle(now)
     if (level !== lastLevel || settings.weather !== lastWeather) {
       lamps.update(level)
       for (const surface of windows) surface.emissiveIntensity = level * 0.84
@@ -211,8 +217,9 @@ export async function renderer(canvas: HTMLCanvasElement) {
         movable.add(person.model)
         walkers.set(p.id, person)
       }
-      person.move(p, now)
+      person.move(p, now, level)
     }
     gpu.render(scene, camera)
+    labels(camera, world.players, id, showSelf)
   }
 }

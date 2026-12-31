@@ -23,3 +23,11 @@
 - [Concrete Wall 006](https://polyhaven.com/a/concrete_wall_006) — Charlotte Baglioni и Dario Barresi. Фасады и ступени, 769 415 → [56 130 байт](concrete_wall_006.webp), 768 × 768.
 - [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) — Rob Tuytel. Осенний покров, 437 891 → [199 820 байт](forest_leaves_02.webp), 768 × 768.
 - [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) — Rob Tuytel. Створки гаражей, 395 923 → [6 764 байта](blue_metal_plate.webp), 512 × 512.
+
+## Звуки квартала
+
+Записи с Freesound опубликованы под [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Их можно изменять и распространять с игрой, указание авторства добровольное. Размеры указаны для исходной MP3-копии высокого качества и файла в игре. Из записей вырезаны фрагменты, убран гул ниже 40 Гц, настроена громкость, концы сведены с перекрытием в одну секунду. Формат в игре — MP3, 32 кГц.
+
+- [Night city rumble](https://freesound.org/people/TRP/sounds/572530/) — TRP, дальний транспорт, 4 619 136 → [265 293 байта](street.mp3), 22 с, стерео.
+- [Steady rain in Zeist](https://freesound.org/people/hz37/sounds/393728/) — hz37, дождь, 1 847 328 → [281 277 байт](rain.mp3), 20 с, стерео.
+- [Suburban Birds](https://freesound.org/people/gaetanh/sounds/393866/) — gaetanh, птицы, 774 942 → [224 685 байт](birds.mp3), 28 с, моно.
