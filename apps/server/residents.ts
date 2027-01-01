@@ -1,4 +1,4 @@
-import { pass, passed, steer } from './traffic.ts'
+import { pass, passed, steer, yieldToTraffic } from './traffic.ts'
 import {
   advance,
   distance,
@@ -269,11 +269,16 @@ class Resident {
       return
     }
     const speed = stop ? Math.min(cruiseSpeed, Math.max(1.3, remaining * 0.7)) : cruiseSpeed
-    advance(world, p, {
-      forward: Math.min(speed, this.turn === undefined ? cruiseSpeed : 4) / spec(id).top,
-      side: this.turn ?? steer(car, goal),
-      yaw: 0,
-    })
+    advance(
+      world,
+      p,
+      {
+        forward: Math.min(speed, this.turn === undefined ? cruiseSpeed : 4) / spec(id).top,
+        side: this.turn ?? steer(car, goal),
+        yaw: 0,
+      },
+      yieldToTraffic(world, car),
+    )
     if (!stop && passed(car, goal, trafficRoute[following])) {
       this.next = following
       this.planTicks = 0

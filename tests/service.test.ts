@@ -8,7 +8,7 @@ import { courtyard, entrances, fleet, version as map } from '../world/quarter.ts
 
 test('one ambulance at the first entrance and one militia car are drivable', () => {
   const world = createWorld()
-  assert.equal(world.cars.length, 8)
+  assert.equal(world.cars.length, fleet.length - 1)
   const ambulance = world.cars.find((c) => c.id === 'ambulance')!
   assert.equal(ambulance.z, courtyard.house.z + entrances(courtyard.house)[0])
   for (const id of ['ambulance', 'militia'] as const) {

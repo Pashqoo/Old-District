@@ -1,12 +1,13 @@
+import type { Progress } from './loading.ts'
 import * as THREE from 'three'
 import { type Mesh, type V } from './geometry.ts'
 import { frost } from './materials.ts'
 import type { Sky } from '../../packages/protocol/sky.ts'
-import { fireworks } from './fireworks.ts'
 import { nameplates } from './players.ts'
-import type { World } from '../../packages/sim/index.ts'
+import { tickHz, type Player, type World } from '../../packages/sim/index.ts'
 import { doors, type Interior } from '../../world/doors.ts'
-import { fleet } from '../../world/quarter.ts'
+import { outage } from './outage.ts'
+import { fleet, outageBlock } from '../../world/quarter.ts'
 
 // Each surface shares one draw call across all instances in this mesh.
 function build(
@@ -54,7 +55,7 @@ function build(
   return group
 }
 
-export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
+export async function renderer(canvas: HTMLCanvasElement, settings: Sky, progress: Progress) {
   const gpu = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(67, 1, 0.065, 170)
@@ -70,6 +71,12 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
   gpu.shadowMap.enabled = true
   gpu.shadowMap.type = THREE.PCFShadowMap
   const target = new THREE.WebGLCubeRenderTarget(128)
+  // The street and fleet load in parallel. Track work completed, not elapsed time.
+  let streetsReady = 0,
+    carsReady = 0
+  const report = () =>
+    progress(10 + 35 * streetsReady + (30 * carsReady) / fleet.length, 'Загружаем улицы и машины')
+  await report()
   const [
     vehicles,
     block,
@@ -77,25 +84,42 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
     { indoors },
     { animals },
     { neighbors },
+    { fireworks },
     { snowballs },
     { streetLights },
     { atmosphere, precipitation },
   ] = await Promise.all([
     import('./vehicles.ts').then(({ automobile }) =>
-      Promise.all(fleet.map(async ({ id }) => [id, await automobile(id, target.texture)] as const)),
+      Promise.all(
+        fleet.map(async ({ id }) => {
+          const car = await automobile(id, target.texture)
+          carsReady++
+          await report()
+          return [id, car] as const
+        }),
+      ),
     ),
-    import('./district.ts').then(({ district }) => district()),
+    import('./district.ts').then(({ district }) =>
+      district((fraction) => {
+        streetsReady = fraction
+        return report()
+      }),
+    ),
     import('./resident.ts'),
     import('./indoors.ts'),
     import('./animals.ts'),
     import('./neighbors.ts'),
+    import('./fireworks.ts'),
     import('./snowballs.ts'),
     import('./lighting.ts'),
     import('./sky.ts'),
   ])
+  await progress(78, 'Включаем освещение')
   const cars = new Map(vehicles)
-  const lamps = streetLights(scene, block.fixtures)
-  const windows: THREE.MeshPhongMaterial[] = []
+  const lamps = streetLights(scene, block.fixtures, block.entryLights)
+  const windows: THREE.MeshPhongMaterial[] = [],
+    circuit: THREE.MeshPhongMaterial[] = []
+  let tv: THREE.MeshPhongMaterial | undefined
   const ground: { surface: THREE.MeshPhongMaterial; normal: THREE.Texture; snow: THREE.Texture }[] = []
   let screen: THREE.MeshPhongMaterial | undefined
   let street: THREE.Mesh | undefined
@@ -140,10 +164,13 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
       material.emissive.set(0xffffff)
       material.emissiveIntensity = 0
       if (surface === block.screen) screen = material
+      else if (surface === block.tv) tv = material
+      else if (block.circuit.has(surface)) circuit.push(material)
       else windows.push(material)
     }
   })
   scene.add(sun, streets)
+  await progress(86, 'Заселяем дворы')
 
   // Keep the cars and nearby precipitation out of the reflection probe.
   const movable = new THREE.Group()
@@ -152,9 +179,12 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
   const interior = new THREE.Scene()
   const fill = new THREE.DirectionalLight(0xfff4da, 1.64)
   fill.position.set(1, 5, 2)
-  interior.add(new THREE.HemisphereLight(0xfffaf0, 0xded7c7, 2.1), fill)
+  const ceiling = new THREE.HemisphereLight(0xfffaf0, 0xded7c7, 2.1)
+  interior.add(ceiling, fill)
   const rooms = new Map<Interior, THREE.Group>()
   const people = new THREE.Group()
+  let previous = 0,
+    seconds = 0
   const birds = animals(movable)
   const crowd = neighbors(movable)
   const snow = snowballs(movable)
@@ -169,7 +199,8 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
   let reflectionTime = -1,
     reflectionWeather = '',
     nextProbe = 0
-  let lastLevel = -1,
+  let lastCut = false,
+    lastLevel = -1,
     lastWeather = ''
   const labels = nameplates()
   const walkers = new Map<number, ReturnType<typeof resident>>()
@@ -181,19 +212,26 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(1 / Math.min(1.5, 1.9 * aspect)))
     camera.updateProjectionMatrix()
   }
+  await progress(94, 'Готовим первый кадр')
   resize()
   globalThis.addEventListener('resize', resize)
+  const visiblePerson = (p: Player, id: number, showSelf: boolean) =>
+    p.seat === 'izh' || (!p.seat && (p.id !== id || showSelf))
   return (position: V, yaw: number, pitch: number, world: World, id: number, showSelf: boolean) => {
     camera.position.set(...position)
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     const now = performance.now()
     const inside = world.players.find((p) => p.id === id)?.inside
+    const cut = outage(world.time ?? 0)
     const active = inside === undefined ? scene : interior
     const parent = inside === undefined ? movable : interior
     if (people.parent !== parent) parent.add(people)
     let level = 0
     if (inside !== undefined) {
       const kind = doors[inside].kind
+      const dark = cut && doors[inside].block === outageBlock
+      ceiling.intensity = dark ? 0.34 : 2.1
+      fill.intensity = dark ? 0.08 : 1.64
       if (!rooms.has(kind)) {
         const room = build(indoors(kind))
         rooms.set(kind, room)
@@ -206,14 +244,30 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
       if (screen)
         screen.emissiveIntensity =
           (0.29 + level) * (0.82 + 0.16 * Math.sin(now * 0.018) + 0.09 * Math.sin(now * 0.071))
-      birds(now, world)
-      crowd(now, level, camera)
+      if (tv && screen) tv.emissiveIntensity = cut ? 0 : screen.emissiveIntensity
+      const t = now / 1000,
+        dt = Math.min(0.1, Math.max(0, t - previous))
+      previous = t
+      const clock = (world.time ?? 0) / tickHz
+      // Smooth room snapshots for the whole yard, resetting after a pause.
+      if (Math.abs(clock - seconds) > 0.5) seconds = clock
+      else seconds += (clock - seconds) * (1 - Math.exp(-dt * 12))
+      birds(t, dt, seconds, world)
+      crowd(seconds * 1000, level, camera)
       snow(world, now)
       particles(camera, settings.weather, now)
       display(world.show?.age)
       sparkle(now)
+      if (level !== lastLevel || cut !== lastCut) {
+        lamps.update(level, cut)
+        for (const surface of circuit) surface.emissiveIntensity = cut ? 0 : level * 0.84
+        if (cut !== lastCut) {
+          tv?.color.setScalar(cut ? 0 : 1)
+          reflectionTime = -1
+        }
+        lastCut = cut
+      }
       if (level !== lastLevel || settings.weather !== lastWeather) {
-        lamps.update(level)
         for (const surface of windows) surface.emissiveIntensity = level * 0.84
         for (const { surface, normal, snow } of ground) {
           const rain = settings.weather === 'rain'
@@ -258,12 +312,12 @@ export async function renderer(canvas: HTMLCanvasElement, settings: Sky) {
       for (const car of world.cars) cars.get(car.id)!.move(car, level, now)
     }
     for (const [key, person] of walkers)
-      if (!world.players.some((p) => p.id === key && !p.seat && (key !== id || showSelf))) {
+      if (!world.players.some((p) => p.id === key && visiblePerson(p, id, showSelf))) {
         people.remove(person.model)
         walkers.delete(key)
       }
     for (const p of world.players) {
-      if ((p.id === id && !showSelf) || p.seat) continue
+      if (!visiblePerson(p, id, showSelf)) continue
       let person = walkers.get(p.id)
       if (!person) {
         person = resident(p, p.id === id)

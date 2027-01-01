@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { carBox, distance, overlaps, spec, tickHz, type World } from '../../packages/sim/index.ts'
+import { carBox, distance, overlaps, spec, type World } from '../../packages/sim/index.ts'
 import { dogWalks, flock } from '../../world/places.ts'
 import {
   benches,
@@ -298,16 +298,7 @@ export function animals(parent: THREE.Group) {
   const dogs = dogWalks.map((home, i) => dog(rig, home, i))
   const groups = flock.map((home, i) => pigeons(rig, home, i))
   const draw = rig.mount()
-  let previous = 0,
-    clock = 0
-  return (now: number, world: World) => {
-    const t = now / 1000,
-      dt = Math.min(0.1, Math.max(0, t - previous))
-    previous = t
-    const target = (world.time ?? 0) / tickHz
-    // Smooth the 15 Hz snapshots, snapping to the room clock after a long pause.
-    if (Math.abs(target - clock) > 0.5) clock = target
-    else clock += (target - clock) * (1 - Math.exp(-dt * 12))
+  return (t: number, dt: number, clock: number, world: World) => {
     for (const walk of dogs) walk(clock, world)
     for (const rest of cats) rest(t)
     for (const group of groups) group(t, dt, world)

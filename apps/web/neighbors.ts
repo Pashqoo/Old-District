@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { grannies, locals, news } from '../../world/places.ts'
-import { pavement, sidewalkHeight } from '../../world/quarter.ts'
+import { football, grannies, locals, news } from '../../world/places.ts'
+import { lookout, pavement, sidewalkHeight } from '../../world/quarter.ts'
+import { kick, footballGame } from './football.ts'
 import { paint } from './materials.ts'
 
 type Local = (typeof locals)[number]
@@ -45,22 +46,39 @@ function arm(root: THREE.Object3D, side: number) {
 
 function figure(p: Local, index: number) {
   const { role } = p
+  const squat = role === 'squat',
+    kid = role === 'football',
+    windowSeat = role === 'lookout'
   const seated = role === 'domino',
     elder = role === 'elder',
     vendor = role === 'vendor'
   const chatting = elder && grannies.some((g) => g.x === p.x)
   const atm = elder && !chatting && p.yaw === Math.PI
   const press = vendor && p.x === news.x
-  const coat = role === 'mail' ? 0x28588b : role === 'mechanic' ? 0x3a5363 : coats[index % coats.length]
+  const tracksuit = index % 2 ? 0x202542 : 0x33262b
+  const coat = squat
+    ? tracksuit
+    : role === 'sweep'
+      ? 0xbb5c1a
+      : kid
+        ? p.yaw === 0
+          ? 0xc43924
+          : 0x2d679b
+        : role === 'mail'
+          ? 0x28588b
+          : role === 'mechanic'
+            ? 0x3a5363
+            : coats[index % coats.length]
   const scarf = scarves[index % scarves.length]
-  const trousers = index % 2 ? 0x393837 : 0x29394b
+  const trousers = squat ? tracksuit : index % 2 ? 0x393837 : 0x29394b
   const hair = elder ? 0xbcb4a6 : [0x483429, 0x302928, 0x866348, 0x69615a][index % 4]
   const skin = [0xd79d78, 0xe1ad8a, 0xc38d6f][index % 3]
-  const ground = pavement(p) ? sidewalkHeight : 0
-  const hip = seated ? 0.642 - ground + 0.1 : elder ? 0.81 : 0.88
+  const ground = windowSeat ? 4.18 : pavement(p) ? sidewalkHeight : 0
+  const hip = windowSeat ? 0.12 : squat ? 0.34 : seated ? 0.642 - ground + 0.1 : elder ? 0.81 : 0.88
   const root = new THREE.Object3D()
   root.position.set(p.x, ground, p.z)
   root.rotation.y = p.yaw
+  if (kid) root.scale.setScalar(0.73)
   const body = joint(root, 0, hip, 0),
     head = joint(body, 0, 0.59, -0.015)
   const left = arm(root, -1),
@@ -86,10 +104,29 @@ function figure(p: Local, index: number) {
     parts.push({ node, tint: new THREE.Color(color), detail: Math.max(w, h, d) < 0.13 })
   }
 
-  if (!vendor) {
+  const leg = kid ? joint(root, 0.108, hip, 0) : undefined
+  if (!vendor && !windowSeat) {
     for (const s of [-1, 1]) {
       const x = s * 0.108,
         knee = seated ? 0.39 : 0
+      if (squat) {
+        const thigh = joint(root, x, hip, 0)
+        thigh.rotation.x = 1.89
+        const shin = joint(thigh, 0, -0.41, 0)
+        shin.rotation.x = -2.37
+        for (const bone of [thigh, shin]) {
+          box(bone, trousers, 0, -0.205, 0, 0.184, 0.49, 0.196)
+          for (const d of [-0.035, 0, 0.035]) box(bone, cream, s * 0.093, -0.21, d, 0.012, 0.417, 0.015)
+        }
+        box(root, ink, x, 0.077, -0.266, 0.201, 0.13, 0.326)
+        box(root, cream, x, 0.03, -0.266, 0.212, 0.045, 0.33)
+        continue
+      }
+      if (leg && s === 1) {
+        box(leg, trousers, 0, -0.39, 0, 0.176, 0.835, 0.188)
+        box(leg, ink, 0, -0.805, -0.052, 0.18, 0.146, 0.298)
+        continue
+      }
       if (seated) box(root, trousers, x, hip, -0.18, 0.194, 0.2, 0.55)
       box(root, trousers, x, hip / 2 + 0.04, -knee, 0.176, hip - 0.025, 0.188)
       box(root, ink, x, 0.073, -knee - 0.052, 0.18, 0.146, 0.298)
@@ -114,7 +151,15 @@ function figure(p: Local, index: number) {
     box(hand, role === 'mechanic' ? leather : skin, 0, 0, 0, 0.106, 0.116, 0.132)
   }
 
-  if (elder || vendor) {
+  if (squat) {
+    box(head, ink, 0, 0.29, 0, 0.32, 0.171, 0.324)
+    for (const [i, a] of arms.entries())
+      for (const d of [-0.035, 0, 0.035]) {
+        const side = i === 0 ? -1 : 1
+        box(a.shoulder, cream, side * 0.08, -0.117, d, 0.013, 0.34, 0.014)
+        box(a.elbow, cream, side * 0.07, -0.124, d, 0.013, 0.27, 0.014)
+      }
+  } else if (elder || vendor) {
     const fabric = vendor ? cream : scarf
     box(head, fabric, 0, 0.284, 0.007, 0.326, 0.151, 0.31)
     box(head, fabric, 0, 0.117, 0.114, 0.332, 0.32, 0.154)
@@ -170,6 +215,35 @@ function figure(p: Local, index: number) {
     for (const s of [-1, 1]) box(right.hand, ink, s * 0.021, -0.027, -0.049, 0.011, 0.005, 0.012)
   }
 
+  const broom = role === 'sweep' ? joint(root, 0, 1.3, -0.36) : undefined
+  if (broom) {
+    box(broom, 0x96643e, 0, -0.35, 0, 0.037, 1.46, 0.038)
+    for (let i = -6; i <= 6; i++)
+      box(broom, i % 2 ? 0x7d4924 : 0xb58845, i * 0.021, -1.125, 0, 0.036, 0.415, 0.116, i * 0.081)
+    for (const y of [-0.99, -1.06]) box(broom, ink, 0, y, 0, 0.169, 0.021, 0.14)
+    for (const y of [0.2, 0.4]) box(body, cream, 0, y, -0.161, 0.45, 0.057, 0.014)
+  }
+  if (role === 'guitar') {
+    const guitar = joint(root, -0.112, 1.02, -0.342)
+    guitar.rotation.z = 0.28
+    const lacquer = 0xc37a34
+    for (const [x, r] of [
+      [-0.09, 0.205],
+      [0.103, 0.16],
+    ]) {
+      for (let j = 0; j < 4; j++)
+        box(guitar, lacquer, x, 0, 0, 1.54 * r, 1.54 * r, 0.133, (j * Math.PI) / 8)
+    }
+    box(guitar, ink, 0.383, 0, -0.04, 0.52, 0.064, 0.063)
+    box(guitar, leather, 0.68, 0, -0.04, 0.142, 0.086, 0.06)
+    for (const s of [-1, 1])
+      for (let i = 0; i < 3; i++)
+        box(guitar, steel, 0.639 + i * 0.04, s * 0.054, -0.04, 0.02, 0.03, 0.023)
+    for (let i = 0; i < 3; i++) box(guitar, ink, 0.043, 0, -0.069, 0.101, 0.101, 0.009, (i * Math.PI) / 6)
+    box(guitar, leather, -0.166, 0, -0.074, 0.036, 0.146, 0.012)
+    for (let i = -2; i <= 2; i++) box(guitar, cream, 0.243, i * 0.01, -0.083, 0.81, 0.004, 0.005)
+  }
+
   const phase = index * 2.4
   function pose(time: number) {
     const t = time * (1 + (index % 5) * 0.037) + phase
@@ -178,7 +252,19 @@ function figure(p: Local, index: number) {
     const gesture = Math.max(0, Math.sin(t * 1.36)) ** 3
     // Each player gets a separate turn around the table.
     const play = seated ? Math.max(0, Math.cos(time * 0.73 - p.yaw)) ** 10 : 0
-    const lean = (seated ? 0.13 + play * 0.12 : elder ? 0.1 : 0.026) + 0.012 * breath
+    const lean =
+      (squat
+        ? 0.51
+        : windowSeat
+          ? 0.31 + glance * 0.19
+          : broom
+            ? 0.19
+            : seated
+              ? 0.13 + play * 0.12
+              : elder
+                ? 0.1
+                : 0.026) +
+      0.012 * breath
     body.rotation.x = -lean
     body.position.y = hip + 0.005 * breath
     head.rotation.y = glance * (role === 'rider' ? 0.49 : seated ? 0.23 : 0.16)
@@ -187,7 +273,31 @@ function figure(p: Local, index: number) {
       a.shoulder.position.y = body.position.y + 0.49 * Math.cos(lean)
       a.shoulder.position.z = -0.49 * Math.sin(lean)
     }
-    if (seated) {
+    if (squat) {
+      left.reach(-0.15, 0.51, 0.558)
+      right.reach(0.212, 0.49 + gesture * 0.294, 0.53 - 0.084 * gesture)
+    } else if (broom) {
+      broom.rotation.z = 0.46 * Math.sin(t * 2.7)
+      broom.position.y = 1.323 * Math.cos(broom.rotation.z)
+      left.reach(-0.017, broom.position.y, 0.36)
+      right.reach(
+        0.025 + 0.38 * Math.sin(broom.rotation.z),
+        broom.position.y - 0.38 * Math.cos(broom.rotation.z),
+        0.36,
+      )
+    } else if (role === 'guitar') {
+      right.reach(0.352 + 0.06 * glance, 1.143, 0.425)
+      left.reach(-0.104, 1.022 + 0.109 * Math.sin(t * 8.9), 0.48)
+    } else if (windowSeat) {
+      left.reach(-0.246, 0.198, 0.294)
+      right.reach(0.246, 0.198, 0.294)
+      head.rotation.y = glance * 0.7
+    } else if (leg) {
+      const swing = kick(time, p.z > football.z)
+      leg.rotation.x = swing
+      left.reach(-0.361, 0.85, 0.164 + swing * 0.224)
+      right.reach(0.361, 0.85, 0.164 - swing * 0.192)
+    } else if (seated) {
       left.reach(-0.205, 0.937, 0.399)
       right.reach(
         0.171 - 0.09 * play,
@@ -212,11 +322,12 @@ function figure(p: Local, index: number) {
     root.updateMatrixWorld()
   }
   const bounds = new THREE.Sphere(new THREE.Vector3(p.x, ground + 0.93, p.z), 1.19)
-  return { parts, pose, bounds, root, vendor, near: false, far: false }
+  return { parts, pose, bounds, root, windowSeat, vendor, near: false, far: false }
 }
 
 export function neighbors(parent: THREE.Group) {
-  const people = locals.map(figure)
+  const people = [...locals, { ...lookout, role: 'lookout' }].map(figure)
+  const play = footballGame(parent)
   const capacity = people.reduce((sum, p) => sum + p.parts.length, 0)
   const cloth = new THREE.MeshPhongMaterial({ shininess: 4 })
   const close = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 1, 0.21), cloth, capacity)
@@ -249,12 +360,13 @@ export function neighbors(parent: THREE.Group) {
   let nextDistantPose = 0,
     lastLight = -1
   return (now: number, light: number, camera: THREE.Camera) => {
+    play(now / 1000)
     camera.updateMatrixWorld()
     view.setFromProjectionMatrix(
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
     // Reuse even the GPU buffers between distant poses unless the visible set changes.
-    let redrawDistant = now >= nextDistantPose || light !== lastLight
+    let redrawDistant = now >= nextDistantPose || now < nextDistantPose - 160 || light !== lastLight
     for (const person of people) {
       const distance = view.intersectsSphere(person.bounds)
         ? camera.position.distanceToSquared(person.bounds.center)
@@ -275,7 +387,8 @@ export function neighbors(parent: THREE.Group) {
       if (!person.near && !(person.far && redrawDistant)) continue
       const batch = person.near ? close : distant
       person.pose(now / 1000)
-      if (!person.vendor && batch === close) shadows.setMatrixAt(shadows.count++, person.root.matrixWorld)
+      if (!person.vendor && !person.windowSeat && batch === close)
+        shadows.setMatrixAt(shadows.count++, person.root.matrixWorld)
       for (const part of person.parts) {
         if (batch === distant && part.detail) continue
         color.copy(part.tint)

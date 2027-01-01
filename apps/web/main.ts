@@ -1,3 +1,4 @@
+import type { Progress } from './loading.ts'
 import { askName } from './players.ts'
 import { Client } from './client.ts'
 import { byId, wrap } from './input.ts'
@@ -35,13 +36,15 @@ function clipOffset(p: Player, offset: V, cars: Car[]) {
 }
 
 const canvas = byId('scene') as HTMLCanvasElement
-async function start() {
+export async function start(progress: Progress) {
+  await progress(5, 'Запускаем графику')
   const client = new Client()
-  const name = askName()
-  const render = await renderer(canvas, client.sky.state)
+  const render = await renderer(canvas, client.sky.state, progress)
   const thirdPerson = cameraSetting()
   render([26, 2.4, 11], 0.42, -0.07, createWorld(), 0, false)
-  client.name = await name
+  await progress(100, 'Район готов')
+  ;(byId('loading') as HTMLDialogElement).close()
+  client.name = await askName()
   client.connect()
   let offset: V | undefined, previousFocus: Player | undefined
   let following = false
@@ -119,15 +122,3 @@ async function start() {
   }
   requestAnimationFrame(frame)
 }
-canvas.addEventListener('webglcontextlost', (event) => {
-  event.preventDefault()
-  byId('status').hidden = false
-  byId('status').textContent = 'Восстанавливаем графику…'
-})
-canvas.addEventListener('webglcontextrestored', () => location.reload())
-start().catch((error) => {
-  ;(byId('entry') as HTMLDialogElement).close()
-  byId('status').textContent =
-    'Не удалось загрузить квартал. Обновите страницу и проверьте поддержку WebGL 2.'
-  console.error(error)
-})

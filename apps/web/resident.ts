@@ -132,6 +132,26 @@ export function resident(p: Player, local: boolean) {
     pace = 0,
     last = performance.now()
   function move(p: Player, now: number, light: number) {
+    contact.visible = p.seat !== 'izh'
+    if (p.seat === 'izh') {
+      const side = p.passenger ? 0.29 : -0.417,
+        back = p.passenger ? 0.29 : 0.18
+      model.position.set(
+        p.x + Math.cos(p.yaw) * side + Math.sin(p.yaw) * back,
+        (pavement(p) ? sidewalkHeight : 0) - (p.passenger ? 0.41 : 0.056),
+        p.z - Math.sin(p.yaw) * side + Math.cos(p.yaw) * back,
+      )
+      model.rotation.y = p.yaw
+      body.rotation.y = 0
+      for (const { hip, knee, arm, elbow } of limbs) {
+        hip.rotation.x = p.passenger ? 1.52 : 1.04
+        knee.rotation.x = p.passenger ? -0.91 : -1.52
+        arm.rotation.x = p.passenger ? 0.34 : 0.58
+        elbow.rotation.x = p.passenger ? 1.15 : 0.87
+      }
+      last = now
+      return
+    }
     const dt = Math.max(0.001, (now - last) / 1000)
     last = now
     const dx = p.x - model.position.x,

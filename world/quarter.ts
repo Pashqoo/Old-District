@@ -1,5 +1,5 @@
 import { route, streetObstacles, workshop } from './places.ts'
-export const version = 7
+export const version = 9
 export const limit = 34
 export const road = 26
 export const roadWidth = 10
@@ -18,6 +18,9 @@ export const spawns = [
 ]
 
 const models = {
+  audi: { title: 'Audi 80 B3', width: 1.94, length: 4.41, top: 18, acceleration: 4.8, wheelbase: 2.546 },
+  bmw: { title: 'BMW E34', width: 1.89, length: 4.75, top: 21, acceleration: 5.4, wheelbase: 2.78 },
+  izh: { title: 'ИЖ Юпитер-5', width: 1.58, length: 2.21, top: 14, acceleration: 4.1, wheelbase: 1.46 },
   gazelle: { title: 'Газель № 7', width: 2, length: 5.5, top: 10, acceleration: 3.6, wheelbase: 2.93 },
   vaz: { title: 'ВАЗ-2101', width: 1.64, length: 4.07, top: 16, acceleration: 4.6, wheelbase: 2.42 },
   zaz: { title: 'ЗАЗ-968', width: 1.57, length: 3.73, top: 13, acceleration: 3.8, wheelbase: 2.16 },
@@ -54,6 +57,9 @@ export const fleet = [
   vehicle('zil', 'zil', -29.5, -11, Math.PI),
   vehicle('uaz', 'uaz', 22.35, -12, Math.PI),
   vehicle('taxi', 'vaz', -10, 29.5, -Math.PI / 2),
+  vehicle('audi', 'audi', -29.92, 14.9, Math.PI),
+  vehicle('bmw', 'bmw', 29.98, 15.05, 0),
+  vehicle('izh', 'izh', 5.5, -19.58, Math.PI / 2),
   vehicle('blue', 'zaz', 9, -30, Math.PI / 2),
   { ...vehicle('ambulance', 'uaz', 29.75, -24, Math.PI), title: 'Скорая помощь' },
   {
@@ -103,6 +109,12 @@ export const lawns: Rect[] = [
   { x: 0, z: 0, w: 14, d: 15 },
   { x: 15, z: -4, w: 9, d: 22 },
 ]
+export const outageBlock = 2
+export const lookout = {
+  x: blocks[outageBlock].x - blocks[outageBlock].w / 2,
+  z: blocks[outageBlock].z + entrances(blocks[outageBlock])[3],
+  yaw: Math.PI / 2,
+}
 export const courtyard = {
   house: blocks[2],
   lawn: lawns[1],

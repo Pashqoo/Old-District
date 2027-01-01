@@ -72,6 +72,7 @@ export const grannies = [
 ]
 export const pipes = { x: -13, z: -19.1, w: 9.5, d: 0.93 }
 streetObstacles.push(pipes)
+export const football = { x: 9.16, z: 2.8, half: 3.2 }
 export const locals = [
   ...[0, 1, 2].map((i) => ({
     x: branches[0].x + 2.16 + i * 0.78,
@@ -98,9 +99,27 @@ export const locals = [
     yaw: (i * Math.PI) / 2,
     role: 'domino',
   })),
+  { x: -4.7, z: -10.98, yaw: 3.55, role: 'squat' },
+  { x: -3.54, z: -10.83, yaw: 2.55, role: 'squat' },
+  { x: -2.56, z: -10.18, yaw: 2.04, role: 'squat' },
+  { x: 18.82, z: 5.54, yaw: 1.04, role: 'sweep' },
+  { x: 33.72, z: 6.68, yaw: 1.83, role: 'guitar' },
+  ...[-1, 1].map((side) => ({
+    x: football.x,
+    z: football.z + side * football.half,
+    yaw: side === 1 ? 0 : Math.PI,
+    role: 'football',
+  })),
 ]
 streetObstacles.push(
   ...locals
     .filter((a) => a.role !== 'domino' && a.role !== 'vendor' && a.role !== 'rider')
     .map((p) => ({ ...p, w: 0.5, d: 0.5 })),
 )
+
+export const billboards = [
+  { brand: 'Pepsi', x: 20, z: 9.5, dx: 1, dz: 0 },
+  { brand: 'МММ', x: -20.68, z: -8.2, dx: -1, dz: 0 },
+  { brand: 'Балтика', x: -9.4, z: 20, dx: 0, dz: 1 },
+] as const
+streetObstacles.push(...billboards.map(({ x, z }) => ({ x, z, w: 0.6, d: 0.6 })))

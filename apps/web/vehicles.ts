@@ -12,7 +12,10 @@ import zaz from '../../assets/zaz.glb?url'
 import zil from '../../assets/zil.glb?url'
 import uaz from '../../assets/uaz.glb?url'
 import gazelle from '../../assets/gazelle.glb?url'
-const sources = { vaz, zaz, zil, uaz, gazelle }
+import audi from '../../assets/audi.glb?url'
+import bmw from '../../assets/bmw.glb?url'
+import izh from '../../assets/izh.glb?url'
+const sources = { audi, bmw, izh, vaz, zaz, zil, uaz, gazelle }
 const models = new Map<string, Promise<THREE.Group>>()
 async function load(id: Model) {
   const key = spec(id).model
@@ -104,7 +107,7 @@ export async function automobile(id: Model, reflection: THREE.CubeTexture) {
     const travel = placed && Math.hypot(dx, dz) < 2 ? -dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw) : 0
     for (const wheel of wheels) {
       // The hub height equals the rolling radius in all models.
-      const turn = wheel.position.z < 0 ? -steeringAngle(car) : 0
+      const turn = wheel.name.startsWith('WheelFront') ? -steeringAngle(car) : 0
       wheel.rotation.set(wheel.rotation.x - travel / wheel.position.y, turn, 0, 'YXZ')
     }
     placed = true

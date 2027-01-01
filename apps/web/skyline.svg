@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 270" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <pattern id="flats" width="104" height="72" patternUnits="userSpaceOnUse">
+      <path fill="#183239" d="M0 0h104v72H0z"/>
+      <path fill="#30484a" d="M8 9h11v9H8zM29 9h11v9H29zM52 9h11v9H52zM79 9h15v9H79zM8 33h11v9H8zM29 33h11v9H29zM52 33h11v9H52zM79 33h15v9H79zM8 57h11v9H8zM29 57h11v9H29zM52 57h11v9H52zM79 57h15v9H79z"/>
+      <path fill="#f3b26e" d="M8 9h5v9H8zM15 9h4v9h-4zM52 33h11v9H52zM79 57h15v9H79z"/>
+      <path fill="#ffe1a3" d="M29 57h6v9h-6zM37 57h3v9h-3z"/>
+      <path fill="#10272f" d="M76 16h21v6H76zM76 40h21v6H76zM76 64h21v6H76z"/>
+    </pattern>
+    <g id="block">
+      <path fill="#122831" d="M-2 0h215v5H-2zM208 1l23 8v213h-23zM13-7h30v8H13zM165-5h19v6h-19z"/>
+      <path fill="url(#flats)" d="M0 4h208v222H0z"/>
+      <path stroke="#162b30" stroke-width="2" d="M57 0v-26m-11 5h21m-15-5h10M148 0v-16m-7 4h16"/>
+    </g>
+    <g id="poplar" fill="#0c2229">
+      <path d="M0 0q-12-10-10-31l-4 3q-2-33 5-45l-4 2Q-8-99 0-109q8 11 10 36l-3-3q10 31 6 46l-3-4Q13-13 0 0"/>
+      <path d="M-2-23h4v43h-4z"/>
+    </g>
+    <g id="lamp">
+      <path stroke="#0a2229" stroke-width="4" fill="none" d="M0 160V17L31 1h14M0 36l16-26"/>
+      <path fill="#112830" d="M29 0h22l7 6H29z"/>
+      <ellipse cx="43" cy="7" rx="12" ry="3" fill="#ffe6aa"/>
+      <circle cx="43" cy="7" r="35" fill="url(#glow)"/>
+    </g>
+    <radialGradient id="glow"><stop stop-color="#ffbb5a" stop-opacity=".55"/><stop offset="1" stop-color="#ffbd5b" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path fill="#584f4c" opacity=".37" d="M0 103h156V77h66v35h60v29h58v-35h41v-6h9v6h33v47h102v-27h80v37h65v-49h53v20h118V99h190V56h169v214H0z"/>
+  <g opacity=".63">
+    <use href="#block" transform="translate(301 138) scale(.66)"/>
+    <use href="#block" transform="translate(657 160) scale(.6)"/>
+    <use href="#block" transform="translate(474 187) scale(.52)"/>
+  </g>
+  <use href="#block" transform="translate(174 131) scale(.83)"/>
+  <use href="#block" transform="translate(-51 40) scale(1.15)"/>
+  <use href="#block" transform="translate(1215 61) scale(-1.07 1.07)"/>
+  <use href="#block" transform="translate(798 116) scale(.92)"/>
+  <use href="#block" transform="translate(398 166) scale(.66)"/>
+  <g stroke="#172c32" fill="none" stroke-width="1.7">
+    <path d="M-20 27Q147 125 292 100Q433 175 555 158Q690 198 885 109Q1017 110 1210 6"/>
+    <path d="M-20 44Q141 139 292 103Q438 192 555 159Q705 203 885 113Q1017 126 1210 25"/>
+  </g>
+  <use href="#lamp" transform="translate(292 83) scale(1.1)"/>
+  <use href="#lamp" transform="translate(885 94) scale(-1 1)"/>
+  <use href="#lamp" transform="translate(555 148) scale(.65)"/>
+  <use href="#poplar" transform="translate(105 238) scale(1.6)"/>
+  <use href="#poplar" transform="translate(139 224) scale(1.15)"/>
+  <use href="#poplar" transform="translate(375 242) scale(1.19)"/>
+  <use href="#poplar" transform="translate(401 234) scale(.82)"/>
+  <use href="#poplar" transform="translate(634 246) scale(.68)"/>
+  <use href="#poplar" transform="translate(780 241) scale(.93)"/>
+  <use href="#poplar" transform="translate(1031 229) scale(1.66)"/>
+  <use href="#poplar" transform="translate(985 231) scale(1.18)"/>
+  <path fill="#0c2229" d="M0 215l120 1 36 11 111-15 17 2 5 16 66-1 35-6 97 12 96 1 51-7 16 4 120-6 14-7 84 1 35-13 67 5 62-4 65 6 103-8v63H0z"/>
+</svg>

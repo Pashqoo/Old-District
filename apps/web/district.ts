@@ -1,3 +1,4 @@
+import { advertising } from './billboards.ts'
 import { workshop } from '../../world/places.ts'
 import { places } from './places.ts'
 import { details } from './details.ts'
@@ -6,6 +7,7 @@ import { firTree } from './fir.ts'
 import {
   benches,
   forecourt,
+  outageBlock,
   parking,
   curb,
   sidewalkHeight,
@@ -31,7 +33,7 @@ import lawnPhoto from '../../assets/forest_leaves_02.webp'
 import plasterPhoto from '../../assets/concrete_wall_006.webp'
 import steelPhoto from '../../assets/blue_metal_plate.webp'
 
-export async function district() {
+export async function district(progress: (fraction: number) => Promise<void>) {
   const fixtures: V[] = []
   const porch = new Set<HTMLCanvasElement>()
   const windows = new Map<HTMLCanvasElement, HTMLCanvasElement>()
@@ -47,6 +49,7 @@ export async function district() {
     photograph(plasterPhoto, 768, '#908a7c'),
     photograph(steelPhoto, 512, '#516974', '#9b8d734d'),
   ])
+  await progress(0.15)
   const brick = brickwork()
   const steel = '#445450',
     cream = '#e9dcba',
@@ -97,14 +100,20 @@ export async function district() {
       }
     }
   }
+  await progress(0.3)
   const frontage = houseFronts(mesh, fixtures, windows, porch, concrete)
   for (const [index, b] of blocks.entries()) {
+    if (index % 2 === 0) await progress(0.4 + (0.35 * index) / blocks.length)
     const w = b.w,
       d = b.d
     const front = facade(Math.max(3, Math.round(w / 3.2)), index + 2)
     const side = facade(Math.max(3, Math.round(d / 3.2)), index + 45)
     windows.set(front, litWindows(front, index + 2))
     windows.set(side, litWindows(side, index + 45))
+    if (index === outageBlock) {
+      frontage.circuit.add(front)
+      frontage.circuit.add(side)
+    }
     const h = 15
     box(b.x, h / 2, b.z, w, h, d, '#afa496')
     box(b.x, h + 0.13, b.z, w + 0.65, 0.32, d + 0.65, '#605e58')
@@ -162,6 +171,8 @@ export async function district() {
     }
     box(g.x, 2.71, g.z + 3.06, 3.8, 0.084, 0.093, '#544138')
   }
+  await progress(0.75)
+  advertising(mesh)
   garageGraffiti(mesh, concrete)
   const { x, z, w, d } = market
   box(x, 2.5, z, w, 5, d, brick)
@@ -209,11 +220,16 @@ export async function district() {
       rod([k, sag(k), 20 * s], [k + 1, sag(k + 1), 20 * s], 0.012, dark, 3)
     }
   }
+  await progress(0.9)
   details(mesh, places(mesh, fixtures, windows))
   const soil = playground(mesh)
   const cutouts = autumn(mesh)
+  await progress(1)
   return {
     screen: frontage.screen,
+    circuit: frontage.circuit,
+    tv: frontage.tv,
+    entryLights: frontage.entryLights,
     decorate: firTree(mesh, cutouts),
     mesh,
     fixtures,

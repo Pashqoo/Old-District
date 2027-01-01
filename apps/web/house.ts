@@ -1,5 +1,5 @@
 import { replaced } from '../../world/doors.ts'
-import { entrances, type Rect } from '../../world/quarter.ts'
+import { outageBlock, entrances, type Rect } from '../../world/quarter.ts'
 import type { Mesh, Paint, V } from './geometry.ts'
 import { paint, random } from './materials.ts'
 
@@ -244,6 +244,11 @@ export function houseFronts(
     c.fillRect(10, 73, 102, 7)
   })
   windows.set(screen, screen)
+  const tv = paint(screen.width, screen.height, (c) => c.drawImage(screen, 0, 0))
+  windows.set(tv, tv)
+  // Keep the affected house on a separate material without duplicating facade textures.
+  const circuit = new Set([walls[0], tv])
+  const entryLights = new Set<V>()
   const doors = ['#2f554f', '#405464', '#644739'].map((color) =>
     paint(512, 512, (c) => {
       c.fillStyle = color
@@ -295,7 +300,7 @@ export function houseFronts(
       point(end, 0, 0.025),
       point(end, 15, 0.025),
       point(start, 15, 0.025),
-      walls[(index + 1) % 3],
+      index === outageBlock ? walls[0] : walls[1 + (index % 2)],
       u + length / 28.8,
       1,
       u,
@@ -316,7 +321,7 @@ export function houseFronts(
         }
         if (j >= 1 && (i + index + j * 2) % 6 === 1) {
           box(z - 3.18, y + 1.31, 0.088, 0.826, 0.636, 0.12, '#323132')
-          panel(z - 3.18, y + 1.31, 0.154, 0.741, 0.548, screen)
+          panel(z - 3.18, y + 1.31, 0.154, 0.741, 0.548, index === outageBlock ? tv : screen)
         }
         if (!j || z + 3.2 > end - 1.1) continue
         const center = Math.min(z + 3.2, end - 1.51)
@@ -395,7 +400,9 @@ export function houseFronts(
       box(z, 2.83, 0.81, 3.25, 0.18, 1.7, stone)
       box(z, 2.943, 0.82, 3.34, 0.056, 1.79, iron)
       box(z, 2.71, 0.89, 0.52, 0.085, 0.23, '#fff2cb')
-      fixtures.push(point(z, 2.66, 0.89))
+      const light = point(z, 2.66, 0.89)
+      fixtures.push(light)
+      if (index === outageBlock) entryLights.add(light)
       for (const side of [-1, 1]) {
         mesh.rod(point(z + side * 1.04, 2.21, 0.2), point(z + side * 1.04, 2.768, 1.36), 0.029, iron)
         for (let j = 0; j < 3; j++) box(z + side * 0.86, 0.64 + 0.83 * j, 0.39, 0.066, 0.147, 0.05, iron)
@@ -436,5 +443,5 @@ export function houseFronts(
     }
     return true
   }
-  return Object.assign(render, { screen })
+  return Object.assign(render, { screen, tv, circuit, entryLights })
 }

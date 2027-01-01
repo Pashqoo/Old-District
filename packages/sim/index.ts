@@ -8,11 +8,12 @@ import {
   type Model,
   obstacles,
   type Point,
-  type Rect,
   spawns,
 } from '../../world/quarter.ts'
 
 import { doors, furniture, seats, threshold } from '../../world/doors.ts'
+import { overlaps, type Box } from './boxes.ts'
+export { overlaps } from './boxes.ts'
 export const tickHz = 30
 export const step = 1 / tickHz
 export const interactionRange = 3.35
@@ -83,29 +84,10 @@ export function carBox(car: Car) {
   const m = spec(car.id)
   return { x: car.x, z: car.z, w: m.width, d: m.length, yaw: car.yaw }
 }
-type Box = Rect & { yaw?: number }
-export function overlaps(a: Box, b: Box) {
-  const x = a.x - b.x,
-    z = a.z - b.z
-  if (Math.abs(x) > a.w + a.d + b.w + b.d || Math.abs(z) > a.w + a.d + b.w + b.d) return false
-  const u = a.yaw ?? 0,
-    v = b.yaw ?? 0
-  const c = Math.abs(Math.cos(u - v)),
-    s = Math.abs(Math.sin(u - v))
-  const apart = (angle: number, w: number, d: number, otherW: number, otherD: number) => {
-    const cos = Math.cos(angle),
-      sin = Math.sin(angle)
-    return (
-      2 * Math.abs(x * cos - z * sin) >= w + c * otherW + s * otherD ||
-      2 * Math.abs(x * sin + z * cos) >= d + c * otherD + s * otherW
-    )
-  }
-  return !apart(u, a.w, a.d, b.w, b.d) && !apart(v, b.w, b.d, a.w, a.d)
-}
 function personBox(p: Point) {
   return { x: p.x, z: p.z, w: 0.56, d: 0.56 }
 }
-function clear(world: World, box: Box, id: number, vehicle?: Model) {
+function clear(world: World, box: Box, id: number | null, vehicle?: Model, counterpart?: Model) {
   const c = Math.abs(Math.cos(box.yaw ?? 0)),
     s = Math.abs(Math.sin(box.yaw ?? 0))
   return (
@@ -114,7 +96,9 @@ function clear(world: World, box: Box, id: number, vehicle?: Model) {
     -box.z + (box.d * c + box.w * s) / 2 <
       (box.x - (box.w * c + box.d * s) / 2 >= parking.approach ? northEdge : limit) &&
     !obstacles.some((o) => overlaps(box, o)) &&
-    !world.cars.some((car) => car.id !== vehicle && overlaps(box, carBox(car))) &&
+    !world.cars.some(
+      (car) => car.id !== vehicle && car.id !== counterpart && overlaps(box, carBox(car)),
+    ) &&
     !world.players.some(
       (p) => p.id !== id && !p.seat && p.inside === undefined && overlaps(box, personBox(p)),
     )
@@ -199,7 +183,122 @@ export function projectDrive(car: Car, ds: number, wheelbase: number) {
   const yaw = car.yaw - (ds * Math.tan(steeringAngle(car))) / wheelbase
   return { x: car.x - ds * Math.sin(yaw), z: car.z - ds * Math.cos(yaw), yaw }
 }
+// Refine a blocked step to within a millimetre at maximum driving speed.
+function boundary(low: number, high: number, allowed: (distance: number) => boolean) {
+  while (high - low > 0.001) {
+    const mid = (low + high) / 2
+    if (allowed(mid)) low = mid
+    else high = mid
+  }
+  return { low, high }
+}
+
+// Check the entire correction against the street, people and all other cars.
+// Only the two participants may separate through their own contact patch.
+function clearance(world: World, car: Car, other: Car, axis: Point, amount: number) {
+  const box = carBox(car)
+  function allowed(d: number) {
+    box.x = car.x + axis.x * d
+    box.z = car.z + axis.z * d
+    return clear(world, box, null, car.id, other.id)
+  }
+  let safe = 0
+  while (safe < amount) {
+    const d = Math.min(amount, safe + 0.2)
+    if (!allowed(d)) return boundary(safe, d, allowed).low
+    safe = d
+  }
+  return safe
+}
+
+function separate(world: World, a: Car, b: Car, axis: Point, amount: number, predict: boolean) {
+  const reverse = { x: -axis.x, z: -axis.z }
+  const share = b.departure ? 1 : a.departure ? 0 : 0.5
+  let da = clearance(world, a, b, axis, amount * share)
+  const db = b.departure ? 0 : clearance(world, b, a, reverse, amount - da)
+  if (!a.departure && da + db < amount) da = Math.max(da, clearance(world, a, b, axis, amount - db))
+  for (const [car, d] of [
+    [a, da],
+    [b, -db],
+  ] as const) {
+    if (!d || (predict && car !== a)) continue
+    car.x += axis.x * d
+    car.z += axis.z * d
+    if (predict) continue
+    for (const rider of world.players)
+      if (rider.seat === car.id) {
+        rider.x = car.x
+        rider.z = car.z
+      }
+  }
+}
+
+function resolveOverlap(world: World, a: Car, b: Car, predict = false) {
+  const axis = { x: 0, z: 0, depth: Infinity }
+  if (!overlaps(carBox(a), carBox(b), axis)) return false
+  const distance = axis.depth + 0.08
+  if (predict) {
+    // The remote snapshot stays fixed, so only our own displacement opens a gap.
+    const d = clearance(world, a, b, axis, distance)
+    a.x += axis.x * d
+    a.z += axis.z * d
+  } else separate(world, a, b, axis, distance, false)
+  return true
+}
+
+// Also recover contacts that have no active input, e.g. two cars left touching.
+export function separateCars(world: World) {
+  for (let i = 0; i < world.cars.length; i++) {
+    const a = world.cars[i]
+    for (let j = 0; j < i; j++) {
+      const b = world.cars[j]
+      if (Math.abs(a.x - b.x) < 8 && Math.abs(a.z - b.z) < 8) resolveOverlap(world, a, b)
+    }
+  }
+}
+
+function impact(world: World, car: Car, next: Box, predict: boolean) {
+  const speed = car.speed
+  car.speed = 0
+  // At speed the proposed pose may reach past a pedestrian or a closer bumper.
+  // Only the first contact can transfer momentum.
+  if (!world.cars.some((other) => other !== car && overlaps(next, carBox(other)))) return
+  const contact = carBox(car)
+  function freeAt(fraction: number) {
+    contact.x = car.x + (next.x - car.x) * fraction
+    contact.z = car.z + (next.z - car.z) * fraction
+    contact.yaw = car.yaw + ((next.yaw ?? car.yaw) - car.yaw) * fraction
+    return clear(world, contact, null, car.id)
+  }
+  freeAt(boundary(0, 1, freeAt).high)
+  for (const other of world.cars) {
+    if (other === car || Math.abs(car.x - other.x) > 9 || Math.abs(car.z - other.z) > 9) continue
+    const axis = { x: 0, z: 0, depth: Infinity }
+    if (!overlaps(contact, carBox(other), axis)) continue
+    if (resolveOverlap(world, car, other, predict)) return
+    const incoming = speed * (Math.sin(car.yaw) * axis.x + Math.cos(car.yaw) * axis.z)
+    const opposing = -other.speed * (Math.sin(other.yaw) * axis.x + Math.cos(other.yaw) * axis.z)
+    const closing = incoming + opposing
+    // A sustained throttle at bumper contact must not cause repeated pushes.
+    if (closing < 1.6) return
+    separate(world, car, other, axis, Math.min(0.48, closing * 0.046), predict)
+    if (incoming > 0) car.speed = -Math.sign(speed) * Math.min(2, incoming * 0.25)
+    if (!predict && opposing > 0) other.speed = -Math.sign(other.speed) * Math.min(2, opposing * 0.25)
+    return
+  }
+}
+
+export const brakeDeceleration = 12
 export function advance(world: World, p: Player, input: Input, brake = false) {
+  move(world, p, input, brake ? 'brake' : 'drive')
+}
+
+// Replay input against the last snapshot without predicting remote cars or riders.
+export function predictInput(world: World, p: Player, input: Input) {
+  move(world, p, input, 'predict')
+}
+
+function move(world: World, p: Player, input: Input, mode: 'drive' | 'brake' | 'predict') {
   if (p.passenger || p.bench !== undefined) return
   if (!p.seat) {
     p.yaw = input.yaw
@@ -216,21 +315,29 @@ export function advance(world: World, p: Player, input: Input, brake = false) {
   const car = world.cars.find((c) => c.id === p.seat)!
   if (car.driver !== p.id) return
   const m = spec(car.id)
+  const brake = mode === 'brake'
   const power = brake ? 0 : input.forward
   const target = power * (power > 0 ? m.top : 4)
   car.braking = brake || power * car.speed < 0
-  const rate = brake ? 12 : power === 0 ? 2.5 : power * car.speed < 0 ? 10 : m.acceleration
+  const rate = brake ? brakeDeceleration : power === 0 ? 2.5 : power * car.speed < 0 ? 10 : m.acceleration
   car.speed = approach(car.speed, target, rate * step)
   car.steer = approach(car.steer, brake ? 0 : input.side, step * 4)
-  if (car.speed === 0) return
-  const ds = car.speed * step
-  const next = { ...car, ...projectDrive(car, ds, m.wheelbase) }
-  if (clear(world, carBox(next), p.id, car.id)) {
-    Object.assign(car, next)
-    p.x = car.x
-    p.z = car.z
-    p.yaw = next.yaw
-  } else car.speed = 0
+  if (car.speed === 0) {
+    // The server already separated stationary vehicles at the start of this tick.
+    if (mode !== 'predict') return
+    for (const other of world.cars) {
+      if (other !== car) resolveOverlap(world, car, other, true)
+    }
+  } else {
+    const ds = car.speed * step
+    const next = { ...car, ...projectDrive(car, ds, m.wheelbase) }
+    const box = carBox(next)
+    if (clear(world, box, p.id, car.id)) Object.assign(car, next)
+    else impact(world, car, box, mode === 'predict')
+  }
+  p.x = car.x
+  p.z = car.z
+  p.yaw = car.yaw
 }
 
 export function free(p: Player) {
@@ -287,7 +394,7 @@ export function ride(world: World, p: Player, id: Model): Outcome {
   const car = world.cars.find((c) => c.id === id)
   if (!car || !free(p) || distance(car, p) > interactionRange) return 'distance'
   if (Math.abs(car.speed) > 0.6 || (id === 'bus' && !car.departure)) return 'moving'
-  const capacity = id === 'bus' ? 8 : id === 'zil' ? 1 : 3
+  const capacity = id === 'bus' ? 8 : id === 'zil' || id === 'izh' ? 1 : 3
   for (let slot = 1; slot <= capacity; slot++) {
     if (world.players.some((q) => q.seat === id && q.passenger === slot)) continue
     Object.assign(p, { seat: id, passenger: slot, x: car.x, z: car.z, yaw: car.yaw })

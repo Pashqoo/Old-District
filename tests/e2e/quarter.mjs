@@ -103,7 +103,36 @@ async function tab(width, height, touch = false) {
       { times: 1 },
     )
   }
+  // Hold a required model while the other assets finish. No player or editable form yet.
+  const gate = Promise.withResolvers()
+  await page.route(
+    '**/vaz-*.glb',
+    async (route) => {
+      await gate.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
   await page.goto(url)
+  try {
+    await page.waitForFunction(() => Number(document.querySelector('#percent').textContent) > 10)
+    const [percent, shown] = await page
+      .locator('#dial')
+      .evaluate((dial) => [
+        Number(dial.getAttribute('aria-valuenow')),
+        Number(dial.querySelector('#percent').textContent),
+      ])
+    assert.ok(percent > 10 && percent < 100)
+    assert.equal(shown, percent)
+    assert.ok(await page.locator('#nickname').isHidden())
+    assert.equal(await page.evaluate(() => window.probe.opens), 0)
+    await page.screenshot({ path: 'test-results/loading-' + width + '.png' })
+  } finally {
+    gate.resolve()
+  }
+  await page.locator('#entry[open]').waitFor()
+  assert.ok(await page.locator('#loading').isHidden())
+  assert.equal(await page.locator('#dial').getAttribute('aria-valuenow'), '100')
   await page.locator('#nickname').fill('   ')
   assert.ok(await page.locator('#join').isDisabled())
   await page.locator('#nickname').fill('𐐀'.repeat(18))
@@ -130,6 +159,56 @@ try {
     headless: true,
     args: ['--use-fake-device-for-media-stream'],
   })
+  const failure = await browser.newPage()
+  await failure.route('**/index-*.js', (route) => route.abort(), { times: 1 })
+  await failure.route('**/vaz-*.glb', (route) => route.abort(), { times: 1 })
+  await failure.goto(url)
+  await failure.getByText('Не удалось скачать игру.').waitFor()
+  assert.ok(await failure.locator('#dial').isHidden())
+  await failure.locator('#retry').click()
+  await failure.getByText(/Не удалось загрузить район/).waitFor()
+  assert.ok(await failure.locator('#nickname').isHidden())
+  assert.ok(await failure.locator('#dial').isHidden())
+  await failure.addInitScript(() => {
+    if (sessionStorage.getItem('lost')) return
+    const observer = new window.MutationObserver(() => {
+      if (document.querySelector('#percent')?.textContent !== '100') return
+      observer.disconnect()
+      sessionStorage.setItem('lost', '1')
+      document
+        .querySelector('#scene')
+        .dispatchEvent(new window.Event('webglcontextlost', { cancelable: true }))
+    })
+    observer.observe(document, { subtree: true, childList: true })
+  })
+  await failure.locator('#retry').click()
+  await failure.getByText('Восстанавливаем графику…').waitFor()
+  assert.ok(await failure.locator('#nickname').isHidden())
+  await failure.clock.install()
+  const slow = Promise.withResolvers()
+  await failure.route(
+    '**/main-*.js',
+    async (route) => {
+      await slow.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  const pending = failure.waitForRequest('**/main-*.js')
+  await failure.locator('#retry').click()
+  await pending
+  try {
+    await failure.clock.fastForward(16_000)
+    await failure.getByText('Загрузка затянулась…').waitFor()
+    assert.ok(await failure.locator('#retry').isVisible())
+    assert.ok(await failure.locator('#dial').isVisible())
+    assert.ok(await failure.locator('#nickname').isHidden())
+  } finally {
+    slow.resolve()
+  }
+  await failure.locator('#entry[open]').waitFor()
+  assert.equal(await failure.locator('#retry').getAttribute('hidden'), '')
+  await failure.close()
   const pc = await tab(1280, 760)
   const textures = await pc.evaluate(() =>
     performance

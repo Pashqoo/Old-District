@@ -129,8 +129,8 @@ test('protocol rejects malformed packets, forged positions and invalid controls'
   const command = { kind: 'input', seq: 1, input: idle }
   assert.deepEqual(decode(JSON.stringify(command)), command)
 })
-test('the ring road supports a full lap in all four models', () => {
-  for (const vehicle of ['vaz', 'zaz', 'zil', 'uaz'] as const) {
+test('the ring road supports a full lap in every player vehicle model', () => {
+  for (const vehicle of ['vaz', 'zaz', 'zil', 'uaz', 'audi', 'bmw', 'izh'] as const) {
     const world = createWorld()
     const car = world.cars.find((c) => c.id === vehicle)!
     Object.assign(car, { x: 26, z: 0, yaw: 0 })

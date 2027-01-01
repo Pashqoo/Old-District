@@ -5,6 +5,9 @@ import type { Model } from '../../world/quarter.ts'
 import { paint } from './materials.ts'
 
 const plates = {
+  izh: undefined,
+  audi: 'М 080 ОМ',
+  bmw: 'А 034 АА',
   bus: '07-75 МКА',
   vaz: '34-18 МКЛ',
   zaz: '25-49 МКЛ',
@@ -17,13 +20,18 @@ const plates = {
 }
 
 export function registration(model: THREE.Group, id: Model) {
+  const label = plates[id]
+  const key = spec(id).model
+  if (!label || key === 'izh') return
   const [front, back, height] = {
+    audi: [-2.205, 2.124, 0.769],
+    bmw: [-2.368, 2.38, 0.695],
     vaz: [-2.051, 2.002, 0.569],
     zaz: [-1.873, 1.854, 0.652],
     gazelle: [-2.757, 2.75, 0.486],
     zil: [-3.35, 2.747, 0.84],
     uaz: [-2.236, 2.11, 0.798],
-  }[spec(id).model]
+  }[key]
   const map = new THREE.CanvasTexture(
     paint(384, 96, (c) => {
       c.fillStyle = '#191a19'
@@ -33,7 +41,7 @@ export function registration(model: THREE.Group, id: Model) {
       c.strokeRect(5, 5, 374, 86)
       c.textAlign = 'center'
       c.font = 'bold 73px Arial'
-      c.fillText(plates[id], 192, 74, 346)
+      c.fillText(label, 192, 74, 346)
     }),
   )
   map.colorSpace = THREE.SRGBColorSpace
@@ -42,7 +50,11 @@ export function registration(model: THREE.Group, id: Model) {
   plate.receiveShadow = true
   plate.position.set(id === 'uaz' || id === 'ambulance' ? -0.339 : 0, height, back)
   const nose = plate.clone()
-  nose.position.set(0, id === 'zil' ? 0.84 : spec(id).model === 'uaz' ? 0.555 : 0.432, front)
+  nose.position.set(
+    0,
+    id === 'audi' ? 0.487 : id === 'zil' ? 0.84 : spec(id).model === 'uaz' ? 0.555 : 0.432,
+    front,
+  )
   nose.rotation.y = Math.PI
   model.add(plate, nose)
 }

@@ -14,6 +14,24 @@
   <body>
     <canvas id="scene" aria-label="Игровой квартал Сосновый"></canvas>
     <div id="names"></div>
+    <dialog id="loading" open aria-labelledby="district-title">
+      <div class="splash">
+        <div class="imprint">OLD DISTRICT</div>
+        <div id="district-title">Сосновый</div>
+        <div
+          id="dial"
+          role="progressbar"
+          aria-label="Загрузка района"
+          aria-valuenow="0"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <span><b id="percent">0</b>%</span>
+        </div>
+        <div id="loading-stage" role="status">Загружаем район</div>
+        <button id="retry" hidden>Попробовать снова</button>
+      </div>
+    </dialog>
     <dialog id="entry" aria-labelledby="entry-title">
       <form>
         <small>OLD DISTRICT</small>
@@ -93,7 +111,7 @@
         </button>
       </div>
     </header>
-    <div id="status" role="status">Загружаем квартал…</div>
+    <div id="status" role="status">Подключение к району…</div>
     <canvas id="map" width="300" height="300" aria-label="Карта района"></canvas>
     <div id="speed" hidden><span></span><b>0</b> км/ч</div>
     <div id="tips">
@@ -259,8 +277,49 @@
           >CC BY 4.0</a
         >
       </p>
+      <p class="credits">
+        <a
+          target="_blank"
+          rel="noopener"
+          href="https://sketchfab.com/3d-models/1baa016f2c814cd7ace8ea86a927fa4a"
+          >BMW E34</a
+        >
+        — KrStolorz ·
+        <a
+          target="_blank"
+          rel="noopener"
+          href="https://sketchfab.com/3d-models/5-f8adcf0d024346e1b78796fdd9490d54"
+          >ИЖ Юпитер-5</a
+        >
+        — jorch960 ·
+        <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a
+        >. Адаптированы геометрия, масштаб, материалы и колёса.
+      </p>
+      <p class="credits">
+        <a
+          target="_blank"
+          rel="noopener"
+          href="https://sketchfab.com/3d-models/audi-80-iii-59c2a1dbf9384937948fc9227c9cf79b"
+          >Audi 80 III</a
+        >
+        — niev (Nieve5677) ·
+        <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a
+        >. Версия <a target="_blank" rel="noopener" href="https://vieksniai.com/">Viekšniai: The Game</a>.
+        Изменены ориентация, окраска, колёса, свет и номера. Удалена дальняя модель.
+      </p>
       <button id="resume">Вернуться во двор</button>
     </dialog>
-    <script type="module" src="/main.ts"></script>
+    <script>
+      // If the entry module itself fails, its own retry handler never gets installed.
+      document.addEventListener('DOMContentLoaded', () => {
+        const retry = document.getElementById('retry')
+        if (retry.onclick) return
+        document.getElementById('dial').hidden = true
+        document.getElementById('loading-stage').textContent = 'Не удалось скачать игру.'
+        retry.onclick = () => location.reload()
+        retry.hidden = false
+      })
+    </script>
+    <script type="module" src="/loading.ts"></script>
   </body>
 </html>

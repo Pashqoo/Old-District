@@ -1,7 +1,7 @@
 import { actionFor } from './action.ts'
 import {
   syncRiders,
-  advance,
+  predictInput,
   type Input,
   type Player,
   step,
@@ -231,7 +231,7 @@ export class Client {
     this.history.push({ time, world: m.world })
     if (this.history.length > 6) this.history.shift()
     this.pending = this.pending.filter((c) => c.seq > m.ack)
-    for (const cmd of this.pending) advance(world, p, cmd.input)
+    for (const cmd of this.pending) predictInput(world, p, cmd.input)
     this.motion.reconcile(reset ? undefined : this.self, p)
     this.world = world
     this.self = p
@@ -267,7 +267,7 @@ export class Client {
       this.pending.push(cmd)
       this.send({ ...cmd, kind: 'input' })
       const before = { ...this.self }
-      advance(this.world, this.self, cmd.input)
+      predictInput(this.world, this.self, cmd.input)
       this.motion.tick(before, this.self)
     }
   }

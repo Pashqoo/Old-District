@@ -1,3 +1,5 @@
+import { observeTraffic } from './traffic.ts'
+import { patrol } from './patrol.ts'
 import { shuttle } from './shuttle.ts'
 import { operate, effects } from '../../packages/sim/effects.ts'
 import { population } from './residents.ts'
@@ -12,6 +14,7 @@ import {
   launch,
   ride,
   usePlace,
+  separateCars,
   syncRiders,
   type Player,
   spawn,
@@ -45,6 +48,7 @@ type Session = {
 }
 export class Room {
   world = createWorld()
+  private updatePatrol = patrol(this.world)
   private bus = shuttle(this.world)
   private updateResidents = population(this.world)
   sessions = new Map<string, Session>()
@@ -154,6 +158,7 @@ export class Room {
   }
   update() {
     this.tick++
+    separateCars(this.world)
     const show = this.world.show
     if (show) {
       show.age = (this.tick - show.startTick) / tickHz
@@ -180,8 +185,10 @@ export class Room {
         advance(this.world, p, stale ? { ...s.input, forward: 0 } : s.input, age >= tickHz)
       }
     }
+    observeTraffic(this.world)
     this.updateResidents()
     this.bus(this.tick)
+    this.updatePatrol(this.tick)
     syncRiders(this.world)
     effects(this.world, this.weather, this.tick)
     if (this.tick % (tickHz / snapshotHz) === 0) {

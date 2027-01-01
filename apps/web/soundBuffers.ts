@@ -2,6 +2,9 @@ import type { fleet } from '../../world/quarter.ts'
 
 type Engine = (typeof fleet)[number]['model']
 const motors = {
+  audi: { firings: 40, body: 106, rasp: 0.18 },
+  bmw: { firings: 60, body: 79, rasp: 0.14 },
+  izh: { firings: 40, body: 201, rasp: 0.58 },
   vaz: { firings: 40, body: 125, rasp: 0.18 },
   zaz: { firings: 40, body: 168, rasp: 0.33 },
   uaz: { firings: 40, body: 96, rasp: 0.22 },
@@ -154,6 +157,9 @@ function burst() {
 
 const samples = {
   burst: burst(),
+  audi: engineBuffer('audi'),
+  bmw: engineBuffer('bmw'),
+  izh: engineBuffer('izh'),
   vaz: engineBuffer('vaz'),
   zaz: engineBuffer('zaz'),
   zil: engineBuffer('zil'),

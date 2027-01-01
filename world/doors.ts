@@ -11,7 +11,7 @@ export function replaced(block: number, side: number, offset: number) {
 }
 
 export type Interior = 'hall' | 'market' | 'magnit' | (typeof branches)[number]['kind']
-type Door = Point & { kind: Interior; label: string; yaw: number }
+type Door = Point & { block?: number; kind: Interior; label: string; yaw: number }
 export const threshold = { x: 0, z: 2.55, yaw: 0 }
 export const doors: Door[] = [
   { ...shop, kind: 'market', label: 'Четвёрочка', yaw: Math.PI },
@@ -33,6 +33,7 @@ for (const [i, b] of blocks.slice(0, 8).entries()) {
         z: b.z + (wide ? side * (b.d / 2 + 1.45) : a),
         yaw: wide ? (side === 1 ? Math.PI : 0) : (-side * Math.PI) / 2,
         kind: 'hall',
+        block: i,
         label: 'Подъезд',
       })
     }

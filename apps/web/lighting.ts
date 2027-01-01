@@ -31,7 +31,7 @@ function glowTexture() {
   )
 }
 
-export function streetLights(scene: THREE.Scene, fixtures: V[]) {
+export function streetLights(scene: THREE.Scene, fixtures: V[], entryLights: Set<V>) {
   const glow = new THREE.SpriteMaterial({
     map: glowTexture(),
     blending: THREE.AdditiveBlending,
@@ -47,14 +47,16 @@ export function streetLights(scene: THREE.Scene, fixtures: V[]) {
   scene.add(lights)
   // Bake light pools once. Each street surface uses the same world-space UVs.
   const extent = 100
-  const map = new THREE.CanvasTexture(
+  const pools = (cut: boolean) =>
     paint(1024, 1024, (c) => {
       c.fillStyle = '#000'
       c.fillRect(0, 0, 1024, 1024)
       c.translate(512, 512)
       c.scale(1024 / extent, 1024 / extent)
       c.globalCompositeOperation = 'lighter'
-      for (const [x, y, z] of fixtures) {
+      for (const fixture of fixtures) {
+        if (cut && entryLights.has(fixture)) continue
+        const [x, y, z] = fixture
         const size = y > 5 ? 10 : 4
         const g = c.createRadialGradient(x, z, 0, x, z, size)
         g.addColorStop(0, '#ffd891')
@@ -64,8 +66,10 @@ export function streetLights(scene: THREE.Scene, fixtures: V[]) {
         c.fillStyle = g
         c.fillRect(x - size, z - size, size * 2, size * 2)
       }
-    }),
-  )
+    })
+  const normal = pools(false),
+    dark = pools(true)
+  const map = new THREE.CanvasTexture(normal)
   map.flipY = false
   map.channel = 1
   const shade = new THREE.CanvasTexture(
@@ -132,7 +136,15 @@ export function streetLights(scene: THREE.Scene, fixtures: V[]) {
     material.lightMap = map
     lit.push(material)
   }
-  function update(level: number) {
+  function update(level: number, cut: boolean) {
+    const source = cut ? dark : normal
+    if (map.image !== source) {
+      map.image = source
+      map.needsUpdate = true
+      lights.children.forEach((lamp, i) => {
+        lamp.visible = !cut || !entryLights.has(fixtures[i])
+      })
+    }
     lights.visible = level > 0
     glow.opacity = level
     for (const mat of lit) mat.lightMapIntensity = level * 3.5
@@ -144,8 +156,11 @@ export function headlightsOn(car: Pick<Car, 'driver' | 'speed'>) {
   return car.driver !== null || car.speed !== 0
 }
 
-// Rear lenses in metres, measured on the four prepared meshes (rear faces +Z).
+// Rear lenses in metres, measured on the prepared meshes (rear faces +Z).
 const rear = {
+  audi: { x: 0.51, y: 0.753, z: 2.13, w: 0.24, h: 0.105 },
+  bmw: { x: 0.56, y: 0.72, z: 2.28, w: 0.245, h: 0.106 },
+  izh: { x: 0.416, y: 0.49, z: 1.01, w: 0.091, h: 0.092 },
   gazelle: { x: 0.852, y: 1.034, z: 2.663, w: 0.094, h: 0.15 },
   vaz: { x: 0.587, y: 0.643, z: 2.02, w: 0.127, h: 0.083 },
   zaz: { x: 0.403, y: 0.647, z: 1.865, w: 0.061, h: 0.111 },
@@ -156,8 +171,16 @@ export function rearLight(car: Car) {
   if (car.braking) return 'stop'
   return headlightsOn(car) || car.id === 'ambulance' ? 'tail' : 'off'
 }
+function lampMaterial(model: THREE.Group, name: string) {
+  const part = model.getObjectByName(name)
+  if (part instanceof THREE.Mesh && part.material instanceof THREE.MeshStandardMaterial) {
+    part.material = part.material.clone()
+    return part.material as THREE.MeshStandardMaterial
+  }
+}
 function tailLights(id: Model, model: THREE.Group, glow: THREE.Texture) {
   const { x, y, z, w, h } = rear[spec(id).model]
+  const housing = lampMaterial(model, 'body_lamp_rear')
   const pair = new THREE.Group()
   const texture = new THREE.CanvasTexture(
     paint(64, 48, (c) => {
@@ -182,11 +205,12 @@ function tailLights(id: Model, model: THREE.Group, glow: THREE.Texture) {
   const glass = new THREE.PlaneGeometry(w, h)
   const aura = new THREE.PlaneGeometry(1.13, 0.89)
   for (const s of [-1, 1]) {
+    if (id === 'izh' && s === 1) continue
     const center = id === 'zil' ? s * x + 0.047 : s * x
     for (const dx of spec(id).model === 'zaz' ? [-0.073, 0.073] : [0]) {
       const lens = new THREE.Mesh(glass, red)
       lens.position.set(center + dx, y, z)
-      pair.add(lens)
+      if (!housing) pair.add(lens)
     }
     const flare = new THREE.Mesh(aura, halo)
     flare.position.set(center, y, z + 0.026)
@@ -196,6 +220,7 @@ function tailLights(id: Model, model: THREE.Group, glow: THREE.Texture) {
   return (car: Car, level: number) => {
     const state = rearLight(car)
     pair.visible = state !== 'off'
+    if (housing) housing.emissive.setHex(state === 'stop' ? 0xff3220 : state === 'tail' ? 0xb71008 : 0)
     red.color.set(state === 'stop' ? 0xfff0cc : 0xeb514b)
     halo.opacity = state === 'stop' ? 1 : 0.31 + 0.24 * level
   }
@@ -249,6 +274,9 @@ export function vehicleLights(id: Model, model: THREE.Group) {
   const tail = tailLights(id, model, glow)
   const beacon = id === 'ambulance' || id === 'militia' ? beacons(id, model, glow) : undefined
   const [x, y, z] = {
+    audi: [0.52, 0.65, -2.135],
+    bmw: [0.55, 0.65, -2.23],
+    izh: [-0.416, 0.96, -0.657],
     vaz: [0.59, 0.66, -1.95],
     zaz: [0.57, 0.69, -1.82],
     gazelle: [0.712, 0.793, -2.671],
@@ -265,12 +293,19 @@ export function vehicleLights(id: Model, model: THREE.Group) {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
-    for (const [a, b, c] of [
-      [x + 0.114, y, z - 0.025],
-      [tailPos.x, tailPos.y + tailPos.h * 0.5 + 0.054, tailPos.z + 0.028],
-    ]) {
+    const points =
+      id === 'izh'
+        ? [
+            [x + s * 0.201, y - 0.034, z + 0.07],
+            [x + s * 0.195, 0.56, 0.99],
+          ]
+        : [
+            [x + 0.114, y, z - 0.025],
+            [tailPos.x, tailPos.y + tailPos.h * 0.5 + 0.054, tailPos.z + 0.028],
+          ]
+    for (const [a, b, c] of points) {
       const lens = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.082, 0.046), amber)
-      lens.position.set(s * a, b, c)
+      lens.position.set(id === 'izh' ? a : s * a, b, c)
       const sprite = new THREE.Sprite(halo)
       sprite.position.copy(lens.position)
       sprite.scale.setScalar(1.16)
@@ -279,6 +314,7 @@ export function vehicleLights(id: Model, model: THREE.Group) {
     model.add(group)
     return group
   })
+  const housing = lampMaterial(model, 'body_lamp_head')
   const lenses = new THREE.Group()
   const flare = new THREE.SpriteMaterial({
     map: glow,
@@ -287,18 +323,19 @@ export function vehicleLights(id: Model, model: THREE.Group) {
   })
   const glass = new THREE.MeshBasicMaterial({ color: 0xfff8d3 })
   const lens = new THREE.CircleGeometry(0.091, 18)
-  for (const side of [-1, 1]) {
+  for (const side of id === 'izh' ? [1] : [-1, 1]) {
     const bulb = new THREE.Mesh(lens, glass)
     bulb.position.set(x * side, y, z)
     bulb.rotation.y = Math.PI
     const light = new THREE.Sprite(flare)
     light.position.set(x * side, y, z - 0.045)
     light.scale.setScalar(1.5)
-    lenses.add(light, bulb)
+    lenses.add(light)
+    if (!housing) lenses.add(bulb)
   }
   // One shared low beam per pair. Keeping it in the scene avoids shader recompilation on entry.
   const beam = new THREE.SpotLight(0xffebbd, 0, 22, 0.42, 0.55, 0.85)
-  beam.position.set(0, y, z - 0.12)
+  beam.position.set(id === 'izh' ? x : 0, y, z - 0.12)
   beam.target.position.set(0, -0.6, -14)
   model.add(lenses, beam, beam.target)
   return (car: Car, level: number, now: number) => {
@@ -309,6 +346,7 @@ export function vehicleLights(id: Model, model: THREE.Group) {
     beacon?.(car, level, now)
     const on = headlightsOn(car)
     lenses.visible = on
+    if (housing) housing.emissive.setHex(on ? 0xfff8d3 : 0)
     beam.intensity = on ? 16 + 60 * level : 0
     flare.opacity = 0.3 + 0.7 * level
   }
